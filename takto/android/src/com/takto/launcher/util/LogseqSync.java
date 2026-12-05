@@ -4,18 +4,21 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileReader;
-import java.io.FileWriter;
+import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * LogseqSync: Bidirectional synchronization between SQLite and Logseq Markdown journals.
@@ -32,6 +35,30 @@ public class LogseqSync {
     private static final String PREFS_NAME = "takto_storage";
     private static final String KEY_SAF_URI = "saf_tree_uri";
     private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("HH:mm", Locale.US);
+    private static final SimpleDateFormat FILE_DATE_FORMAT = new SimpleDateFormat("yyyy_MM_dd", Locale.US);
+    private static final Pattern JOURNAL_TIME_PATTERN = Pattern.compile("^(\\d{2}):(\\d{2})\\s+(.*)$");
+
+    public static class ParsedEntry {
+        public final String type;
+        public final String content;
+        public final String status;
+        public final long timestamp;
+        public final String logseqFile;
+        public final String logseqId;
+
+        public ParsedEntry(String type, String content, String status, long timestamp, String logseqFile, String logseqId) {
+            this.type = type;
+            this.content = content;
+            this.status = status;
+            this.timestamp = timestamp;
+            this.logseqFile = logseqFile;
+            this.logseqId = logseqId;
+        }
+    }
+
+    public static String getTodayJournalFileName() {
+        return FILE_DATE_FORMAT.format(new Date()) + ".md";
+    }
 
     public static StorageStatus getStorageStatus(Context context) {
         if (getPersistedSafUri(context) != null) {
@@ -235,6 +262,147 @@ public class LogseqSync {
             System.err.println("LogseqSync: deleteEntryFromFile failed: " + e.getMessage());
             return false;
         }
+    }
+
+    public static List<String> readLines(File journalFile) {
+        List<String> lines = new ArrayList<>();
+        if (journalFile == null || !journalFile.exists()) {
+            return lines;
+        }
+        try (RandomAccessFile raf = new RandomAccessFile(journalFile, "r");
+             FileChannel channel = raf.getChannel();
+             FileLock lock = channel.lock(0L, Long.MAX_VALUE, true);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(journalFile), "UTF-8"))) {
+            String l;
+            while ((l = reader.readLine()) != null) {
+                lines.add(l);
+            }
+        } catch (Exception e) {
+            System.err.println("LogseqSync: readLines failed for " + journalFile + ": " + e.getMessage());
+        }
+        return lines;
+    }
+
+    /**
+     * Parses Logseq Markdown journal lines into structured entries.
+     * Supports - TODO, - DONE, - #expense, - HH:mm notes, and plain bullets with optional id:: properties.
+     */
+    public static List<ParsedEntry> parseJournalLines(String fileName, List<String> lines) {
+        List<ParsedEntry> entries = new ArrayList<>();
+        if (lines == null || lines.isEmpty()) {
+            return entries;
+        }
+
+        Calendar baseCal = parseJournalDate(fileName);
+        boolean isToday = isSameDay(baseCal, Calendar.getInstance());
+
+        for (int i = 0; i < lines.size(); i++) {
+            String raw = lines.get(i);
+            if (raw == null) continue;
+            String trimmed = raw.trim();
+            if (!trimmed.startsWith("- ")) {
+                continue;
+            }
+
+            String body = trimmed.substring(2).trim();
+            if (body.isEmpty()) {
+                continue;
+            }
+
+            // Scan subsequent indented/property lines for id:: <uuid>
+            String logseqId = null;
+            int j = i + 1;
+            while (j < lines.size()) {
+                String nextRaw = lines.get(j);
+                if (nextRaw == null) break;
+                String nextTrimmed = nextRaw.trim();
+                if (nextTrimmed.isEmpty() || nextTrimmed.startsWith("- ")) {
+                    break;
+                }
+                if (nextTrimmed.startsWith("id::")) {
+                    String idVal = nextTrimmed.substring(4).trim();
+                    if (!idVal.isEmpty()) {
+                        logseqId = idVal;
+                    }
+                }
+                j++;
+            }
+            i = j - 1;
+
+            String type;
+            String status;
+            String content;
+            long timestamp = isToday ? System.currentTimeMillis() : getNoonMillis(baseCal);
+
+            if (body.startsWith("TODO ")) {
+                type = "task";
+                status = "todo";
+                content = body.substring(5).trim();
+            } else if (body.startsWith("DONE ")) {
+                type = "task";
+                status = "done";
+                content = body.substring(5).trim();
+            } else if (body.startsWith("#expense ")) {
+                type = "expense";
+                status = "logged";
+                content = body.substring(9).trim();
+            } else {
+                type = "journal";
+                status = "logged";
+                Matcher m = JOURNAL_TIME_PATTERN.matcher(body);
+                if (m.matches()) {
+                    int hour = Integer.parseInt(m.group(1));
+                    int minute = Integer.parseInt(m.group(2));
+                    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+                        Calendar entryCal = (Calendar) baseCal.clone();
+                        entryCal.set(Calendar.HOUR_OF_DAY, hour);
+                        entryCal.set(Calendar.MINUTE, minute);
+                        entryCal.set(Calendar.SECOND, 0);
+                        entryCal.set(Calendar.MILLISECOND, 0);
+                        timestamp = entryCal.getTimeInMillis();
+                    }
+                    content = m.group(3).trim();
+                } else {
+                    content = body;
+                }
+            }
+
+            if (!content.isEmpty()) {
+                entries.add(new ParsedEntry(type, content, status, timestamp, fileName, logseqId));
+            }
+        }
+        return entries;
+    }
+
+    private static Calendar parseJournalDate(String fileName) {
+        Calendar cal = Calendar.getInstance();
+        if (fileName != null && fileName.endsWith(".md")) {
+            String datePart = fileName.substring(0, fileName.length() - 3);
+            try {
+                SimpleDateFormat fmt = new SimpleDateFormat("yyyy_MM_dd", Locale.US);
+                fmt.setLenient(false);
+                Date parsed = fmt.parse(datePart);
+                if (parsed != null) {
+                    cal.setTime(parsed);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return cal;
+    }
+
+    private static boolean isSameDay(Calendar a, Calendar b) {
+        return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
+                a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR);
+    }
+
+    private static long getNoonMillis(Calendar baseCal) {
+        Calendar noon = (Calendar) baseCal.clone();
+        noon.set(Calendar.HOUR_OF_DAY, 12);
+        noon.set(Calendar.MINUTE, 0);
+        noon.set(Calendar.SECOND, 0);
+        noon.set(Calendar.MILLISECOND, 0);
+        return noon.getTimeInMillis();
     }
 
     private static String PatternQuote(String s) {

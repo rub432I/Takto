@@ -29,6 +29,7 @@ import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.SafStorageManager;
 import com.takto.launcher.util.UiUtils;
 import java.io.File;
+import java.util.List;
 
 /**
  * MainActivity: Takto Launcher Root Activity
@@ -170,6 +171,7 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "Failed taking persistable permission: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                 }
                 checkStorageAccess();
+                syncFromLogseqAsync();
             }
         }
     }
@@ -385,6 +387,41 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void syncFromLogseqAsync() {
+        AppExecutors.getInstance().diskIO().execute(new Runnable() {
+            @Override
+            public void run() {
+                String todayFile = LogseqSync.getTodayJournalFileName();
+                Uri treeUri = LogseqSync.getPersistedSafUri(MainActivity.this);
+                List<String> lines;
+
+                if (treeUri != null) {
+                    Uri docUri = SafStorageManager.findFile(getContentResolver(), treeUri, "journals", todayFile);
+                    lines = SafStorageManager.readLines(getContentResolver(), docUri);
+                } else {
+                    File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
+                    File targetFile = new File(journalsDir, todayFile);
+                    lines = LogseqSync.readLines(targetFile);
+                }
+
+                if (lines.isEmpty()) {
+                    return;
+                }
+
+                List<LogseqSync.ParsedEntry> parsed = LogseqSync.parseJournalLines(todayFile, lines);
+                final int changes = dbHelper.reconcileFromLogseq(todayFile, parsed);
+                if (changes > 0) {
+                    AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            refreshAllViews();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
     private void refreshAllViews() {
         metroView.refreshData(dbHelper);
         threadView.refreshData(dbHelper);
@@ -409,6 +446,7 @@ public class MainActivity extends Activity {
         super.onResume();
         refreshAllViews();
         checkStorageAccess();
+        syncFromLogseqAsync();
     }
 
     @Override

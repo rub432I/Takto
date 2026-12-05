@@ -18,6 +18,25 @@ import java.util.List;
  */
 public class SafStorageManager {
 
+    public static Uri findFile(ContentResolver cr, Uri treeUri, String subDirName, String fileName) {
+        try {
+            String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+            Uri rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId);
+
+            Uri parentDirUri = rootDocUri;
+            if (subDirName != null && !subDirName.trim().isEmpty()) {
+                parentDirUri = findChildDocument(cr, treeUri, rootDocUri, subDirName.trim());
+            }
+            if (parentDirUri == null) {
+                return null;
+            }
+            return findChildDocument(cr, treeUri, parentDirUri, fileName);
+        } catch (Exception e) {
+            System.err.println("SafStorageManager: findFile failed for " + fileName + ": " + e.getMessage());
+            return null;
+        }
+    }
+
     public static Uri findOrCreateFile(ContentResolver cr, Uri treeUri, String subDirName, String fileName) {
         try {
             String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
@@ -190,14 +209,19 @@ public class SafStorageManager {
         }
     }
 
-    private static List<String> readLines(ContentResolver cr, Uri docUri) throws Exception {
+    public static List<String> readLines(ContentResolver cr, Uri docUri) {
         List<String> list = new ArrayList<>();
+        if (cr == null || docUri == null) {
+            return list;
+        }
         try (InputStream is = cr.openInputStream(docUri);
              BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
             String l;
             while ((l = reader.readLine()) != null) {
                 list.add(l);
             }
+        } catch (Exception e) {
+            System.err.println("SafStorageManager: readLines failed: " + e.getMessage());
         }
         return list;
     }

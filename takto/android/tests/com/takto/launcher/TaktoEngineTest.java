@@ -28,6 +28,7 @@ public class TaktoEngineTest {
         testLogseqFormatting();
         testProductionLogseqSyncDirectly();
         testMultiDayAndSubstringDisambiguation();
+        testJournalParsingAndReadLines();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -213,6 +214,60 @@ public class TaktoEngineTest {
             fileDay2.delete();
         } catch (Exception e) {
             throw new RuntimeException("Multi-day and disambiguation test failed", e);
+        }
+    }
+
+    private static void testJournalParsingAndReadLines() {
+        try {
+            File tmpJournal = File.createTempFile("2026_12_06", ".md");
+            LogseqSync.appendEntryToFile(tmpJournal, "task", "ship bidirectional sync", "todo", 0, "uuid-sync-1");
+            LogseqSync.appendEntryToFile(tmpJournal, "task", "old completed task", "done", 0, "uuid-sync-2");
+            LogseqSync.appendEntryToFile(tmpJournal, "expense", "$18.50 ramen", "logged", 0, "uuid-sync-3");
+            LogseqSync.appendEntryToFile(tmpJournal, "journal", "called Alice", "logged", 0, "uuid-sync-4");
+
+            List<String> fileLines = LogseqSync.readLines(tmpJournal);
+            assertTrue(fileLines.size() >= 8, "ReadLines: read appended blocks from file");
+
+            // Also append an external Logseq block without id:: and a multi-property block
+            fileLines.add("- TODO external task without id");
+            fileLines.add("");
+            fileLines.add("  - DONE indented task with extra prop");
+            fileLines.add("    collapsed:: true");
+            fileLines.add("    id:: uuid-sync-5");
+            fileLines.add("- 09:45 morning standup");
+
+            List<LogseqSync.ParsedEntry> parsed = LogseqSync.parseJournalLines("2026_12_06.md", fileLines);
+            assertEquals("7", String.valueOf(parsed.size()), "ParseJournal: parsed 7 entries");
+
+            assertEquals("task", parsed.get(0).type, "ParseJournal[0]: type");
+            assertEquals("todo", parsed.get(0).status, "ParseJournal[0]: status");
+            assertEquals("ship bidirectional sync", parsed.get(0).content, "ParseJournal[0]: content");
+            assertEquals("uuid-sync-1", parsed.get(0).logseqId, "ParseJournal[0]: id");
+
+            assertEquals("done", parsed.get(1).status, "ParseJournal[1]: done status");
+            assertEquals("uuid-sync-2", parsed.get(1).logseqId, "ParseJournal[1]: id");
+
+            assertEquals("expense", parsed.get(2).type, "ParseJournal[2]: expense type");
+            assertEquals("$18.50 ramen", parsed.get(2).content, "ParseJournal[2]: expense content");
+            assertEquals("uuid-sync-3", parsed.get(2).logseqId, "ParseJournal[2]: id");
+
+            assertEquals("journal", parsed.get(3).type, "ParseJournal[3]: journal type");
+            assertEquals("called Alice", parsed.get(3).content, "ParseJournal[3]: journal content");
+            assertEquals("uuid-sync-4", parsed.get(3).logseqId, "ParseJournal[3]: id");
+
+            assertEquals("task", parsed.get(4).type, "ParseJournal[4]: external task type");
+            assertEquals("external task without id", parsed.get(4).content, "ParseJournal[4]: external content");
+            assertEquals(null, parsed.get(4).logseqId, "ParseJournal[4]: null id");
+
+            assertEquals("done", parsed.get(5).status, "ParseJournal[5]: multi-prop done");
+            assertEquals("uuid-sync-5", parsed.get(5).logseqId, "ParseJournal[5]: multi-prop id");
+
+            assertEquals("journal", parsed.get(6).type, "ParseJournal[6]: timed note type");
+            assertEquals("morning standup", parsed.get(6).content, "ParseJournal[6]: timed note content");
+
+            tmpJournal.delete();
+        } catch (Exception e) {
+            throw new RuntimeException("Journal parsing and readLines test failed", e);
         }
     }
 

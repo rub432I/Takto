@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import com.takto.launcher.util.LogseqSync;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -295,5 +296,86 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
         }
 
         return stats;
+    }
+
+    /**
+     * Reconciles parsed Logseq journal entries into SQLite.
+     * Inserts newly discovered blocks and updates status/content for existing blocks.
+     *
+     * @return number of rows inserted or updated
+     */
+    public int reconcileFromLogseq(String fileName, List<LogseqSync.ParsedEntry> parsedEntries) {
+        if (parsedEntries == null || parsedEntries.isEmpty()) {
+            return 0;
+        }
+
+        int changes = 0;
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (LogseqSync.ParsedEntry pe : parsedEntries) {
+                Entry existing = findExistingForSync(db, fileName, pe);
+                if (existing != null) {
+                    boolean statusChanged = "task".equalsIgnoreCase(pe.type)
+                            && !pe.status.equalsIgnoreCase(existing.status);
+                    boolean contentChanged = pe.logseqId != null
+                            && !pe.content.equals(existing.content);
+                    if (statusChanged || contentChanged) {
+                        ContentValues cv = new ContentValues();
+                        cv.put(COL_STATUS, pe.status);
+                        cv.put(COL_CONTENT, pe.content);
+                        if ("expense".equalsIgnoreCase(pe.type)) {
+                            cv.put(COL_NUMERIC_VALUE, parseExpenseAmount(pe.content));
+                        }
+                        db.update(TABLE_ENTRIES, cv, COL_ID + " = ?",
+                                new String[]{String.valueOf(existing.id)});
+                        changes++;
+                    }
+                } else {
+                    double numVal = "expense".equalsIgnoreCase(pe.type)
+                            ? parseExpenseAmount(pe.content)
+                            : 0.0;
+                    ContentValues cv = new ContentValues();
+                    cv.put(COL_TYPE, pe.type);
+                    cv.put(COL_CONTENT, pe.content);
+                    cv.put(COL_TIMESTAMP, pe.timestamp);
+                    cv.put(COL_STATUS, pe.status);
+                    cv.put(COL_NUMERIC_VALUE, numVal);
+                    cv.put(COL_LOGSEQ_FILE, fileName);
+                    cv.put(COL_LOGSEQ_ID, pe.logseqId);
+                    db.insert(TABLE_ENTRIES, null, cv);
+                    changes++;
+                }
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        return changes;
+    }
+
+    private Entry findExistingForSync(SQLiteDatabase db, String fileName, LogseqSync.ParsedEntry pe) {
+        Cursor cursor = null;
+        try {
+            if (pe.logseqId != null && !pe.logseqId.isEmpty()) {
+                cursor = db.query(TABLE_ENTRIES, null,
+                        COL_LOGSEQ_ID + " = ?",
+                        new String[]{pe.logseqId},
+                        null, null, null);
+            } else {
+                cursor = db.query(TABLE_ENTRIES, null,
+                        COL_LOGSEQ_FILE + " = ? AND " + COL_TYPE + " = ? AND " + COL_CONTENT + " = ?",
+                        new String[]{fileName, pe.type, pe.content},
+                        null, null, null);
+            }
+            if (cursor != null && cursor.moveToFirst()) {
+                return cursorToEntry(cursor);
+            }
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+        return null;
     }
 }
