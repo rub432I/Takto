@@ -405,6 +405,109 @@ public class LogseqSync {
         return noon.getTimeInMillis();
     }
 
+    public static boolean updateEntryContentInLines(
+            List<String> lines,
+            String type,
+            String logseqId,
+            String oldContent,
+            String newContent,
+            String status,
+            long timestamp) {
+        if (lines == null || lines.isEmpty() || newContent == null || newContent.trim().isEmpty()) {
+            return false;
+        }
+        String cleanNew = newContent.trim();
+
+        if (logseqId != null && !logseqId.trim().isEmpty()) {
+            String targetIdLine = "id:: " + logseqId.trim();
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i);
+                if (line != null && line.trim().equals(targetIdLine)) {
+                    for (int p = i - 1; p >= 0; p--) {
+                        String candidate = lines.get(p);
+                        if (candidate == null || candidate.trim().isEmpty()) {
+                            break;
+                        }
+                        if (candidate.trim().startsWith("- ")) {
+                            lines.set(p, rebuildBlockHeader(candidate, type, cleanNew, status, timestamp));
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (oldContent != null && !oldContent.trim().isEmpty()) {
+            String targetOld = oldContent.trim();
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i);
+                if (line != null && line.trim().startsWith("- ") && line.contains(targetOld)) {
+                    lines.set(i, rebuildBlockHeader(line, type, cleanNew, status, timestamp));
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String rebuildBlockHeader(String existingLine, String type, String newContent, String status, long timestamp) {
+        int bulletIdx = existingLine.indexOf("- ");
+        String indent = bulletIdx > 0 ? existingLine.substring(0, bulletIdx) : "";
+        String body = bulletIdx >= 0 ? existingLine.substring(bulletIdx + 2).trim() : existingLine.trim();
+
+        if ("task".equalsIgnoreCase(type)) {
+            String prefix = "done".equalsIgnoreCase(status) ? "- DONE " : "- TODO ";
+            return indent + prefix + newContent;
+        }
+        if ("expense".equalsIgnoreCase(type)) {
+            return indent + "- #expense " + newContent;
+        }
+
+        Matcher m = JOURNAL_TIME_PATTERN.matcher(body);
+        if (m.matches()) {
+            return indent + "- " + m.group(1) + ":" + m.group(2) + " " + newContent;
+        }
+        String timeStr = TIME_FORMAT.format(new Date(timestamp > 0 ? timestamp : System.currentTimeMillis()));
+        return indent + "- " + timeStr + " " + newContent;
+    }
+
+    public static boolean updateEntryContentInFile(
+            File journalFile,
+            String type,
+            String logseqId,
+            String oldContent,
+            String newContent,
+            String status,
+            long timestamp) {
+        if (journalFile == null || !journalFile.exists()) {
+            return false;
+        }
+        try (RandomAccessFile raf = new RandomAccessFile(journalFile, "rw");
+             FileChannel channel = raf.getChannel();
+             FileLock lock = channel.lock()) {
+
+            List<String> lines = new ArrayList<>();
+            try (BufferedReader reader = new BufferedReader(new FileReader(journalFile))) {
+                String l;
+                while ((l = reader.readLine()) != null) {
+                    lines.add(l);
+                }
+            }
+
+            if (updateEntryContentInLines(lines, type, logseqId, oldContent, newContent, status, timestamp)) {
+                raf.setLength(0);
+                for (String line : lines) {
+                    raf.write((line + "\n").getBytes("UTF-8"));
+                }
+                return true;
+            }
+            return false;
+        } catch (Exception e) {
+            System.err.println("LogseqSync: updateEntryContentInFile failed: " + e.getMessage());
+            return false;
+        }
+    }
+
     private static String PatternQuote(String s) {
         return java.util.regex.Pattern.quote(s);
     }

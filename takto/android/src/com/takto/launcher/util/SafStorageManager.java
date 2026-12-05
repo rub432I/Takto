@@ -169,6 +169,29 @@ public class SafStorageManager {
         }
     }
 
+    public static boolean updateEntryContent(
+            ContentResolver cr,
+            Uri docUri,
+            String type,
+            String logseqId,
+            String oldContent,
+            String newContent,
+            String status,
+            long timestamp) {
+        if (cr == null || docUri == null) return false;
+        try {
+            List<String> lines = readLines(cr, docUri);
+            if (lines.isEmpty()) return false;
+            if (LogseqSync.updateEntryContentInLines(lines, type, logseqId, oldContent, newContent, status, timestamp)) {
+                return writeAllLines(cr, docUri, lines);
+            }
+            return false;
+        } catch (Exception e) {
+            System.err.println("SafStorageManager: updateEntryContent failed: " + e.getMessage());
+            return false;
+        }
+    }
+
     public static boolean deleteEntry(ContentResolver cr, Uri docUri, String logseqId, String content) {
         if (docUri == null) return false;
         try {

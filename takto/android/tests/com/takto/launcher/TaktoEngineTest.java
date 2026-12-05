@@ -29,6 +29,7 @@ public class TaktoEngineTest {
         testProductionLogseqSyncDirectly();
         testMultiDayAndSubstringDisambiguation();
         testJournalParsingAndReadLines();
+        testEntryContentEditing();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -268,6 +269,41 @@ public class TaktoEngineTest {
             tmpJournal.delete();
         } catch (Exception e) {
             throw new RuntimeException("Journal parsing and readLines test failed", e);
+        }
+    }
+
+    private static void testEntryContentEditing() {
+        try {
+            File tmpJournal = File.createTempFile("2026_12_06_edit", ".md");
+            long ts = 1796515200000L; // deterministic timestamp
+            LogseqSync.appendEntryToFile(tmpJournal, "task", "buy milk", "todo", ts, "uuid-edit-1");
+            LogseqSync.appendEntryToFile(tmpJournal, "task", "buy milk and eggs", "todo", ts, "uuid-edit-2");
+            LogseqSync.appendEntryToFile(tmpJournal, "expense", "$12 coffee", "logged", ts, "uuid-edit-3");
+            LogseqSync.appendEntryToFile(tmpJournal, "journal", "initial note", "logged", ts, "uuid-edit-4");
+
+            boolean taskEdited = LogseqSync.updateEntryContentInFile(
+                    tmpJournal, "task", "uuid-edit-1", "buy milk", "buy oat milk", "todo", ts);
+            assertTrue(taskEdited, "Edit: task updated by id::");
+
+            boolean expEdited = LogseqSync.updateEntryContentInFile(
+                    tmpJournal, "expense", "uuid-edit-3", "$12 coffee", "$15 matcha", "logged", ts);
+            assertTrue(expEdited, "Edit: expense updated by id::");
+
+            boolean noteEdited = LogseqSync.updateEntryContentInFile(
+                    tmpJournal, "journal", "uuid-edit-4", "initial note", "revised note", "logged", ts);
+            assertTrue(noteEdited, "Edit: journal note updated by id::");
+
+            List<LogseqSync.ParsedEntry> parsed = LogseqSync.parseJournalLines(
+                    "2026_12_06.md", LogseqSync.readLines(tmpJournal));
+            assertEquals("4", String.valueOf(parsed.size()), "Edit: still 4 entries");
+            assertEquals("buy oat milk", parsed.get(0).content, "Edit: task 1 updated");
+            assertEquals("buy milk and eggs", parsed.get(1).content, "Edit: task 2 untouched");
+            assertEquals("$15 matcha", parsed.get(2).content, "Edit: expense updated");
+            assertEquals("revised note", parsed.get(3).content, "Edit: journal note updated");
+
+            tmpJournal.delete();
+        } catch (Exception e) {
+            throw new RuntimeException("Entry content editing test failed", e);
         }
     }
 

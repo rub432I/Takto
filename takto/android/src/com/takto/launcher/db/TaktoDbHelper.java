@@ -174,6 +174,16 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
         db.update(TABLE_ENTRIES, cv, COL_ID + " = ?", new String[]{String.valueOf(id)});
     }
 
+    public void updateEntryContent(long id, String type, String newContent) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put(COL_CONTENT, newContent);
+        if ("expense".equalsIgnoreCase(type)) {
+            cv.put(COL_NUMERIC_VALUE, parseExpenseAmount(newContent));
+        }
+        db.update(TABLE_ENTRIES, cv, COL_ID + " = ?", new String[]{String.valueOf(id)});
+    }
+
     public void deleteEntry(long id) {
         SQLiteDatabase db = getWritableDatabase();
         db.delete(TABLE_ENTRIES, COL_ID + " = ?", new String[]{String.valueOf(id)});

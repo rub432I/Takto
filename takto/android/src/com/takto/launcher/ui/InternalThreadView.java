@@ -28,6 +28,7 @@ public class InternalThreadView extends ScrollView {
 
     public interface OnThreadActionListener {
         void onTaskToggled(long taskId, String content, boolean isDone);
+        void onEntryEdited(long entryId, String type, String oldContent, String newContent);
         void onEntryDeleted(long entryId, String type, String content);
     }
 
@@ -252,17 +253,38 @@ public class InternalThreadView extends ScrollView {
                 });
             }
 
-            // Long-press to delete entry
+            // Long-press to edit or delete entry
             card.setOnLongClickListener(new OnLongClickListener() {
                 @Override
                 public boolean onLongClick(View v) {
-                    showDeleteConfirmDialog(entry);
+                    showEntryActionDialog(entry);
                     return true;
                 }
             });
 
             streamContainer.addView(card);
         }
+    }
+
+    private void showEntryActionDialog(final TaktoDbHelper.Entry entry) {
+        UiUtils.showEntryActionDialog(
+                getContext(),
+                "Edit " + entry.type.toUpperCase(Locale.US),
+                entry.content,
+                new UiUtils.OnEditConfirmListener() {
+                    @Override
+                    public void onEditConfirmed(String newContent) {
+                        if (actionListener != null) {
+                            actionListener.onEntryEdited(entry.id, entry.type, entry.content, newContent);
+                        }
+                    }
+                },
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        showDeleteConfirmDialog(entry);
+                    }
+                });
     }
 
     private void showDeleteConfirmDialog(final TaktoDbHelper.Entry entry) {

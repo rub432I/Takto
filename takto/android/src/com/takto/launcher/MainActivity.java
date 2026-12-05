@@ -242,6 +242,11 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onTaskEdited(final long taskId, final String oldContent, final String newContent) {
+                handleEntryEdit(taskId, "task", oldContent, newContent);
+            }
+
+            @Override
             public void onTaskDeleted(final long taskId, final String content) {
                 handleEntryDelete(taskId, "task", content);
             }
@@ -251,6 +256,11 @@ public class MainActivity extends Activity {
             @Override
             public void onTaskToggled(final long taskId, final String content, final boolean isDone) {
                 handleTaskToggle(taskId, content, isDone);
+            }
+
+            @Override
+            public void onEntryEdited(final long entryId, final String type, final String oldContent, final String newContent) {
+                handleEntryEdit(entryId, type, oldContent, newContent);
             }
 
             @Override
@@ -341,6 +351,41 @@ public class MainActivity extends Activity {
                         File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
                         File targetFile = new File(journalsDir, entry.logseqFile);
                         LogseqSync.updateTaskStatusInFile(targetFile, entry.logseqId, content, isDone);
+                    }
+                }
+
+                AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        triggerHaptic();
+                        refreshAllViews();
+                    }
+                });
+            }
+        });
+    }
+
+    private void handleEntryEdit(final long entryId, final String type, final String oldContent, final String newContent) {
+        AppExecutors.getInstance().diskIO().execute(new Runnable() {
+            @Override
+            public void run() {
+                TaktoDbHelper.Entry entry = dbHelper.getEntry(entryId);
+                dbHelper.updateEntryContent(entryId, type, newContent);
+
+                if (entry != null && entry.logseqFile != null) {
+                    Uri treeUri = LogseqSync.getPersistedSafUri(MainActivity.this);
+                    if (treeUri != null) {
+                        Uri docUri = SafStorageManager.findOrCreateFile(
+                                getContentResolver(), treeUri, "journals", entry.logseqFile);
+                        SafStorageManager.updateEntryContent(
+                                getContentResolver(), docUri, entry.type, entry.logseqId,
+                                oldContent, newContent, entry.status, entry.timestamp);
+                    } else {
+                        File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
+                        File targetFile = new File(journalsDir, entry.logseqFile);
+                        LogseqSync.updateEntryContentInFile(
+                                targetFile, entry.type, entry.logseqId,
+                                oldContent, newContent, entry.status, entry.timestamp);
                     }
                 }
 

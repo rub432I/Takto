@@ -33,6 +33,7 @@ public class MetroDashboardView extends ScrollView {
 
     public interface OnTaskActionListener {
         void onTaskToggled(long taskId, String content, boolean isDone);
+        void onTaskEdited(long taskId, String oldContent, String newContent);
         void onTaskDeleted(long taskId, String content);
     }
 
@@ -295,7 +296,7 @@ public class MetroDashboardView extends ScrollView {
                                 taskRow.setOnLongClickListener(new OnLongClickListener() {
                                     @Override
                                     public boolean onLongClick(View v) {
-                                        showDeleteTaskDialog(t);
+                                        showTaskActionDialog(t);
                                         return true;
                                     }
                                 });
@@ -307,6 +308,27 @@ public class MetroDashboardView extends ScrollView {
                 });
             }
         });
+    }
+
+    private void showTaskActionDialog(final TaktoDbHelper.Entry task) {
+        UiUtils.showEntryActionDialog(
+                getContext(),
+                "Edit TASK",
+                task.content,
+                new UiUtils.OnEditConfirmListener() {
+                    @Override
+                    public void onEditConfirmed(String newContent) {
+                        if (taskListener != null) {
+                            taskListener.onTaskEdited(task.id, task.content, newContent);
+                        }
+                    }
+                },
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        showDeleteTaskDialog(task);
+                    }
+                });
     }
 
     private void showDeleteTaskDialog(final TaktoDbHelper.Entry task) {
