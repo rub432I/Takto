@@ -9,10 +9,17 @@ import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -21,6 +28,7 @@ import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.util.AppExecutors;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
+import com.takto.launcher.util.UnitConverter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -50,6 +58,27 @@ public class MetroDashboardView extends ScrollView {
     private LinearLayout taskContainer;
     private OnTaskActionListener taskListener;
     private BroadcastReceiver timeTickReceiver;
+
+    // Focus Timer state
+    private final Handler timerHandler = new Handler(Looper.getMainLooper());
+    private TextView timerDisplayView;
+    private int timerSecondsLeft = 0;
+    private boolean timerRunning = false;
+    private final Runnable timerTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!timerRunning) return;
+            if (timerSecondsLeft > 0) {
+                timerSecondsLeft--;
+                updateTimerDisplay();
+                timerHandler.postDelayed(this, 1000);
+            } else {
+                timerRunning = false;
+                updateTimerDisplay();
+                Toast.makeText(getContext(), "Focus timer finished!", Toast.LENGTH_SHORT).show();
+            }
+        }
+    };
 
     public MetroDashboardView(Context context) {
         super(context);
@@ -160,7 +189,171 @@ public class MetroDashboardView extends ScrollView {
         taskContainer.setPadding(UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 14));
         contentLayout.addView(taskContainer);
 
+        // 5. Focus Timer Tile
+        TextView timerTitle = new TextView(ctx);
+        timerTitle.setText("// FOCUS TIMER");
+        timerTitle.setTextSize(10);
+        timerTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        timerTitle.setTextColor(Color.parseColor("#FFC86B"));
+        timerTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
+        contentLayout.addView(timerTitle);
+        contentLayout.addView(createTimerTile(ctx));
+
+        // 6. Unit Converter Tile
+        TextView convTitle = new TextView(ctx);
+        convTitle.setText("// UNIT CONVERTER");
+        convTitle.setTextSize(10);
+        convTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        convTitle.setTextColor(Color.parseColor("#BD93F9"));
+        convTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
+        contentLayout.addView(convTitle);
+        contentLayout.addView(createConverterTile(ctx));
+
         addView(contentLayout);
+    }
+
+    private View createTimerTile(Context ctx) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(createCardDrawable("#080A0E", "#1E2630"));
+        int pad = UiUtils.dpToPx(ctx, 14);
+        card.setPadding(pad, pad, pad, pad);
+
+        timerDisplayView = new TextView(ctx);
+        timerDisplayView.setText("00:00");
+        timerDisplayView.setTextSize(26);
+        timerDisplayView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        timerDisplayView.setTextColor(Color.WHITE);
+        card.addView(timerDisplayView);
+
+        LinearLayout btnRow = new LinearLayout(ctx);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.setPadding(0, UiUtils.dpToPx(ctx, 8), 0, 0);
+
+        int[] presets = new int[]{1, 5, 15, 25};
+        for (final int mins : presets) {
+            TextView chip = createUtilityChip(mins + "m", "#FFFFFF");
+            chip.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    timerHandler.removeCallbacks(timerTick);
+                    timerSecondsLeft = mins * 60;
+                    timerRunning = true;
+                    updateTimerDisplay();
+                    timerHandler.postDelayed(timerTick, 1000);
+                }
+            });
+            btnRow.addView(chip);
+        }
+
+        TextView stopChip = createUtilityChip("STOP", "#FFC86B");
+        stopChip.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                timerHandler.removeCallbacks(timerTick);
+                timerRunning = false;
+                timerSecondsLeft = 0;
+                updateTimerDisplay();
+            }
+        });
+        btnRow.addView(stopChip);
+
+        card.addView(btnRow);
+        return card;
+    }
+
+    private void updateTimerDisplay() {
+        if (timerDisplayView == null) return;
+        int m = timerSecondsLeft / 60;
+        int s = timerSecondsLeft % 60;
+        timerDisplayView.setText(String.format(Locale.US, "%02d:%02d", m, s));
+        timerDisplayView.setTextColor(timerRunning ? Color.parseColor("#FFC86B") : Color.WHITE);
+    }
+
+    private View createConverterTile(Context ctx) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(createCardDrawable("#080A0E", "#1E2630"));
+        int pad = UiUtils.dpToPx(ctx, 14);
+        card.setPadding(pad, pad, pad, pad);
+
+        final int[] modeIndex = new int[]{0};
+
+        LinearLayout inputRow = new LinearLayout(ctx);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        final EditText input = new EditText(ctx);
+        input.setHint("100");
+        input.setHintTextColor(Color.parseColor("#4B5565"));
+        input.setTextColor(Color.WHITE);
+        input.setTextSize(14);
+        input.setTypeface(Typeface.MONOSPACE);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        input.setBackgroundColor(Color.TRANSPARENT);
+
+        final TextView modeBtn = createUtilityChip(UnitConverter.LABELS[0], "#BD93F9");
+
+        final TextView output = new TextView(ctx);
+        output.setText("—");
+        output.setTextSize(16);
+        output.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        output.setTextColor(Color.parseColor("#BD93F9"));
+        output.setPadding(0, UiUtils.dpToPx(ctx, 4), 0, 0);
+
+        final Runnable updateOutput = new Runnable() {
+            @Override
+            public void run() {
+                String raw = input.getText().toString().trim();
+                if (raw.isEmpty()) {
+                    output.setText("—");
+                    return;
+                }
+                try {
+                    double v = Double.parseDouble(raw);
+                    output.setText(UnitConverter.convert(v, UnitConverter.MODES[modeIndex[0]]));
+                } catch (Exception e) {
+                    output.setText("—");
+                }
+            }
+        };
+
+        modeBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                modeIndex[0] = (modeIndex[0] + 1) % UnitConverter.MODES.length;
+                modeBtn.setText(UnitConverter.LABELS[modeIndex[0]]);
+                updateOutput.run();
+            }
+        });
+
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) { updateOutput.run(); }
+        });
+
+        inputRow.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        inputRow.addView(modeBtn);
+        card.addView(inputRow);
+        card.addView(output);
+        return card;
+    }
+
+    private TextView createUtilityChip(String text, String colorHex) {
+        Context ctx = getContext();
+        TextView tv = new TextView(ctx);
+        tv.setText(text);
+        tv.setTextSize(10);
+        tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        tv.setTextColor(Color.parseColor(colorHex));
+        tv.setBackground(createCardDrawable("#0E1218", "#1E2630"));
+        tv.setPadding(UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 6));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, UiUtils.dpToPx(ctx, 6), 0);
+        tv.setLayoutParams(lp);
+        return tv;
     }
 
     @Override
@@ -186,6 +379,7 @@ public class MetroDashboardView extends ScrollView {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        timerHandler.removeCallbacks(timerTick);
         if (timeTickReceiver != null) {
             try {
                 getContext().unregisterReceiver(timeTickReceiver);

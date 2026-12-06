@@ -4,6 +4,7 @@ import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.ui.TaktoPager;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.MathEvaluator;
+import com.takto.launcher.util.UnitConverter;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -33,6 +34,7 @@ public class TaktoEngineTest {
         testEntryContentEditing();
         testIdOnlyDeleteAndExactBodyFallback();
         testPagerTargetCalculation();
+        testUnitConverter();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -355,6 +357,17 @@ public class TaktoEngineTest {
         assertEquals("2", String.valueOf(TaktoPager.computeTargetPage(1, 3, 1700, 1080, 0f, 400)), "Pager: midpoint snap to 2");
         assertEquals("1", String.valueOf(TaktoPager.computeTargetPage(1, 3, 1400, 1080, 0f, 400)), "Pager: midpoint snap stays 1");
         assertEquals("1", String.valueOf(TaktoPager.computeTargetPage(1, 3, 500, 0, 0f, 400)), "Pager: zero width safe");
+    }
+
+    private static void testUnitConverter() {
+        assertEquals("6.2137 mi", UnitConverter.convert(10, "km_mi"), "Unit: km -> mi");
+        assertEquals("10 km", UnitConverter.convert(6.21371, "mi_km"), "Unit: mi -> km");
+        assertEquals("22.0462 lb", UnitConverter.convert(10, "kg_lb"), "Unit: kg -> lb");
+        assertEquals("10 kg", UnitConverter.convert(22.0462, "lb_kg"), "Unit: lb -> kg");
+        assertEquals("212 °F", UnitConverter.convert(100, "c_f"), "Unit: C -> F");
+        assertEquals("0 °C", UnitConverter.convert(32, "f_c"), "Unit: F -> C");
+        assertEquals("10 in", UnitConverter.convert(25.4, "cm_in"), "Unit: cm -> in");
+        assertEquals("25.4 cm", UnitConverter.convert(10, "in_cm"), "Unit: in -> cm");
     }
 
     private static List<String> readLines(File file) throws Exception {
