@@ -287,6 +287,13 @@ public class MainActivity extends Activity {
             }
         });
 
+        drawerView.setOnAppPinChangeListener(new AppDrawerView.OnAppPinChangeListener() {
+            @Override
+            public void onPinnedAppsChanged() {
+                metroView.refreshQuickLaunch();
+            }
+        });
+
         bottomBar.setOnBottomActionListener(new BottomBarView.OnBottomActionListener() {
             @Override
             public void onCaptureEntry(final String type, final String content) {

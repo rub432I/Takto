@@ -3,11 +3,25 @@ package com.takto.launcher.util;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.text.format.DateFormat;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
- * TaktoPrefs: Persistent user preferences for clock format and launcher behavior.
+ * TaktoPrefs: Persistent user preferences for clock format, pinned apps, and launcher behavior.
  */
 public class TaktoPrefs {
+
+    public static class PinnedApp {
+        public final String label;
+        public final String packageName;
+
+        public PinnedApp(String label, String packageName) {
+            this.label = label;
+            this.packageName = packageName;
+        }
+    }
 
     public static final String CLOCK_SYSTEM = "system";
     public static final String CLOCK_12H = "12h";
@@ -15,6 +29,8 @@ public class TaktoPrefs {
 
     private static final String PREFS_NAME = "takto_prefs";
     private static final String KEY_CLOCK_MODE = "clock_mode";
+    private static final String KEY_PINNED_APPS = "pinned_apps";
+    private static final int MAX_PINNED_APPS = 6;
 
     public static String getClockMode(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -43,5 +59,90 @@ public class TaktoPrefs {
         if (CLOCK_24H.equals(mode)) return "24-hour";
         if (CLOCK_12H.equals(mode)) return "12-hour";
         return "System default";
+    }
+
+    public static List<PinnedApp> getPinnedApps(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String raw = prefs.getString(KEY_PINNED_APPS, null);
+        if (raw == null) {
+            List<PinnedApp> defaults = new ArrayList<>();
+            defaults.add(new PinnedApp("TERMUX", "com.termux"));
+            defaults.add(new PinnedApp("LOGSEQ", "org.logseq"));
+            return defaults;
+        }
+
+        List<PinnedApp> list = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject obj = arr.getJSONObject(i);
+                String pkg = obj.optString("pkg", "");
+                String label = obj.optString("label", pkg);
+                if (!pkg.isEmpty()) {
+                    list.add(new PinnedApp(label, pkg));
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return list;
+    }
+
+    public static boolean isPinned(Context context, String packageName) {
+        if (packageName == null) return false;
+        for (PinnedApp app : getPinnedApps(context)) {
+            if (packageName.equals(app.packageName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean togglePinnedApp(Context context, String label, String packageName) {
+        if (packageName == null || packageName.trim().isEmpty()) return false;
+        List<PinnedApp> current = getPinnedApps(context);
+        for (int i = 0; i < current.size(); i++) {
+            if (packageName.equals(current.get(i).packageName)) {
+                current.remove(i);
+                savePinnedApps(context, current);
+                return false;
+            }
+        }
+        if (current.size() >= MAX_PINNED_APPS) {
+            current.remove(0);
+        }
+        String cleanLabel = (label != null && !label.trim().isEmpty()) ? label.trim() : packageName;
+        current.add(new PinnedApp(cleanLabel, packageName));
+        savePinnedApps(context, current);
+        return true;
+    }
+
+    public static void unpinApp(Context context, String packageName) {
+        if (packageName == null) return;
+        List<PinnedApp> current = getPinnedApps(context);
+        boolean changed = false;
+        for (int i = current.size() - 1; i >= 0; i--) {
+            if (packageName.equals(current.get(i).packageName)) {
+                current.remove(i);
+                changed = true;
+            }
+        }
+        if (changed) {
+            savePinnedApps(context, current);
+        }
+    }
+
+    private static void savePinnedApps(Context context, List<PinnedApp> apps) {
+        JSONArray arr = new JSONArray();
+        for (PinnedApp app : apps) {
+            try {
+                JSONObject obj = new JSONObject();
+                obj.put("label", app.label);
+                obj.put("pkg", app.packageName);
+                arr.put(obj);
+            } catch (Exception ignored) {
+            }
+        }
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putString(KEY_PINNED_APPS, arr.toString()).apply();
     }
 }

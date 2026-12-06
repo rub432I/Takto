@@ -16,6 +16,7 @@ import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.util.AppExecutors;
 import com.takto.launcher.util.TaktoPrefs;
@@ -45,6 +46,7 @@ public class MetroDashboardView extends ScrollView {
     private TextView statNotesView;
     private TextView statTasksView;
     private TextView statExpensesView;
+    private LinearLayout quickLaunchContainer;
     private LinearLayout taskContainer;
     private OnTaskActionListener taskListener;
     private BroadcastReceiver timeTickReceiver;
@@ -129,7 +131,7 @@ public class MetroDashboardView extends ScrollView {
 
         contentLayout.addView(statsRow);
 
-        // 3. Quick Action Tiles Row (Termux, Logseq)
+        // 3. Quick Action Tiles Container (Pinned Apps)
         TextView quickTitle = new TextView(ctx);
         quickTitle.setText("// QUICK LAUNCH");
         quickTitle.setTextSize(10);
@@ -138,22 +140,10 @@ public class MetroDashboardView extends ScrollView {
         quickTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
         contentLayout.addView(quickTitle);
 
-        LinearLayout quickRow = new LinearLayout(ctx);
-        quickRow.setOrientation(LinearLayout.HORIZONTAL);
-        quickRow.setWeightSum(2.0f);
-
-        View termuxBtn = createActionTile("TERMUX", "com.termux");
-        View logseqBtn = createActionTile("LOGSEQ", "org.logseq");
-
-        LinearLayout.LayoutParams q1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
-        q1.setMargins(0, 0, m, 0);
-        quickRow.addView(termuxBtn, q1);
-
-        LinearLayout.LayoutParams q2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
-        q2.setMargins(m, 0, 0, 0);
-        quickRow.addView(logseqBtn, q2);
-
-        contentLayout.addView(quickRow);
+        quickLaunchContainer = new LinearLayout(ctx);
+        quickLaunchContainer.setOrientation(LinearLayout.VERTICAL);
+        contentLayout.addView(quickLaunchContainer);
+        refreshQuickLaunch();
 
         // 4. Active Tasks Container
         TextView taskSectionTitle = new TextView(ctx);
@@ -225,6 +215,55 @@ public class MetroDashboardView extends ScrollView {
         return tv;
     }
 
+    public void refreshQuickLaunch() {
+        if (quickLaunchContainer == null) return;
+        Context ctx = getContext();
+        quickLaunchContainer.removeAllViews();
+
+        List<TaktoPrefs.PinnedApp> pinned = TaktoPrefs.getPinnedApps(ctx);
+        if (pinned.isEmpty()) {
+            TextView empty = new TextView(ctx);
+            empty.setText("Long-press any app in // APPS to pin here");
+            empty.setTextSize(11);
+            empty.setTypeface(Typeface.MONOSPACE);
+            empty.setTextColor(Color.parseColor("#667085"));
+            empty.setPadding(0, UiUtils.dpToPx(ctx, 4), 0, UiUtils.dpToPx(ctx, 4));
+            quickLaunchContainer.addView(empty);
+            return;
+        }
+
+        int m = UiUtils.dpToPx(ctx, 4);
+        for (int i = 0; i < pinned.size(); i += 2) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setWeightSum(2.0f);
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) {
+                rowParams.setMargins(0, UiUtils.dpToPx(ctx, 8), 0, 0);
+            }
+
+            TaktoPrefs.PinnedApp left = pinned.get(i);
+            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
+            lp1.setMargins(0, 0, m, 0);
+            row.addView(createActionTile(left.label.toUpperCase(Locale.US), left.packageName), lp1);
+
+            if (i + 1 < pinned.size()) {
+                TaktoPrefs.PinnedApp right = pinned.get(i + 1);
+                LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
+                lp2.setMargins(m, 0, 0, 0);
+                row.addView(createActionTile(right.label.toUpperCase(Locale.US), right.packageName), lp2);
+            } else {
+                View spacer = new View(ctx);
+                LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, 0, 1.0f);
+                lp2.setMargins(m, 0, 0, 0);
+                row.addView(spacer, lp2);
+            }
+
+            quickLaunchContainer.addView(row, rowParams);
+        }
+    }
+
     private View createActionTile(final String label, final String packageName) {
         Context ctx = getContext();
         TextView tv = new TextView(ctx);
@@ -232,6 +271,7 @@ public class MetroDashboardView extends ScrollView {
         tv.setTextSize(11);
         tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         tv.setTextColor(Color.WHITE);
+        tv.setSingleLine(true);
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 12));
         tv.setBackground(createCardDrawable("#0E1218", "#FFC86B"));
@@ -242,7 +282,19 @@ public class MetroDashboardView extends ScrollView {
                 Intent intent = getContext().getPackageManager().getLaunchIntentForPackage(packageName);
                 if (intent != null) {
                     getContext().startActivity(intent);
+                } else {
+                    Toast.makeText(getContext(), label + " not installed", Toast.LENGTH_SHORT).show();
                 }
+            }
+        });
+
+        tv.setOnLongClickListener(new OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                TaktoPrefs.unpinApp(getContext(), packageName);
+                Toast.makeText(getContext(), "Unpinned " + label, Toast.LENGTH_SHORT).show();
+                refreshQuickLaunch();
+                return true;
             }
         });
         return tv;

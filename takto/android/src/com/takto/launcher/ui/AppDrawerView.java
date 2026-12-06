@@ -23,7 +23,9 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 import com.takto.launcher.util.AppExecutors;
+import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -38,10 +40,20 @@ import java.util.Locale;
  */
 public class AppDrawerView extends LinearLayout {
 
+    public interface OnAppPinChangeListener {
+        void onPinnedAppsChanged();
+    }
+
     public static class AppEntry {
         public String label;
         public String packageName;
         public String activityName;
+    }
+
+    private OnAppPinChangeListener pinChangeListener;
+
+    public void setOnAppPinChangeListener(OnAppPinChangeListener listener) {
+        this.pinChangeListener = listener;
     }
 
     private final List<AppEntry> allApps = new ArrayList<>();
@@ -188,7 +200,13 @@ public class AppDrawerView extends LinearLayout {
     }
 
     private void showAppActionDialog(final AppEntry app) {
-        CharSequence[] options = new CharSequence[]{"Launch", "App Info", "Uninstall"};
+        boolean isPinned = TaktoPrefs.isPinned(getContext(), app.packageName);
+        CharSequence[] options = new CharSequence[]{
+                "Launch",
+                isPinned ? "Unpin from Metro" : "Pin to Metro",
+                "App Info",
+                "Uninstall"
+        };
         AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), AlertDialog.THEME_DEVICE_DEFAULT_DARK);
         builder.setTitle(app.label);
         builder.setItems(options, new DialogInterface.OnClickListener() {
@@ -200,10 +218,18 @@ public class AppDrawerView extends LinearLayout {
                         getContext().startActivity(launchIntent);
                     }
                 } else if (which == 1) {
+                    boolean nowPinned = TaktoPrefs.togglePinnedApp(getContext(), app.label, app.packageName);
+                    Toast.makeText(getContext(),
+                            (nowPinned ? "Pinned " : "Unpinned ") + app.label,
+                            Toast.LENGTH_SHORT).show();
+                    if (pinChangeListener != null) {
+                        pinChangeListener.onPinnedAppsChanged();
+                    }
+                } else if (which == 2) {
                     Intent infoIntent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                     infoIntent.setData(Uri.parse("package:" + app.packageName));
                     getContext().startActivity(infoIntent);
-                } else if (which == 2) {
+                } else if (which == 3) {
                     Intent deleteIntent = new Intent(Intent.ACTION_DELETE);
                     deleteIntent.setData(Uri.parse("package:" + app.packageName));
                     getContext().startActivity(deleteIntent);
