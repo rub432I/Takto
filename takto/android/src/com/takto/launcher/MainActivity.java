@@ -1,7 +1,9 @@
 package com.takto.launcher;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -27,6 +29,7 @@ import com.takto.launcher.ui.TaktoPager;
 import com.takto.launcher.util.AppExecutors;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.SafStorageManager;
+import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
 import java.io.File;
 import java.util.List;
@@ -171,7 +174,7 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "Failed taking persistable permission: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                 }
                 checkStorageAccess();
-                syncFromLogseqAsync();
+                syncFromLogseqAsync(false);
             }
         }
     }
@@ -179,10 +182,9 @@ public class MainActivity extends Activity {
     private LinearLayout createTopTabIndicator() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
-        row.setPadding(UiUtils.dpToPx(this, 16), UiUtils.dpToPx(this, 28), UiUtils.dpToPx(this, 16), UiUtils.dpToPx(this, 4));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(UiUtils.dpToPx(this, 16), UiUtils.dpToPx(this, 28), UiUtils.dpToPx(this, 12), UiUtils.dpToPx(this, 4));
         row.setBackgroundColor(Color.BLACK);
-        row.setWeightSum(3.0f);
 
         tabMetro = createTabButton("// METRO", 0);
         tabThread = createTabButton("// THREAD", 1);
@@ -192,6 +194,22 @@ public class MainActivity extends Activity {
         row.addView(tabMetro, p);
         row.addView(tabThread, p);
         row.addView(tabApps, p);
+
+        TextView settingsBtn = new TextView(this);
+        settingsBtn.setText("[*]");
+        settingsBtn.setTextSize(11);
+        settingsBtn.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        settingsBtn.setGravity(Gravity.CENTER);
+        settingsBtn.setPadding(UiUtils.dpToPx(this, 8), UiUtils.dpToPx(this, 8), UiUtils.dpToPx(this, 8), UiUtils.dpToPx(this, 8));
+        settingsBtn.setTextColor(Color.parseColor("#8892B0"));
+        settingsBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSettingsDialog();
+            }
+        });
+        row.addView(settingsBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         return row;
     }
@@ -432,7 +450,80 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void syncFromLogseqAsync() {
+    private void showSettingsDialog() {
+        final Uri safUri = LogseqSync.getPersistedSafUri(this);
+        LogseqSync.StorageStatus status = LogseqSync.getStorageStatus(this);
+        String storageLabel = status == LogseqSync.StorageStatus.SAF_CONFIGURED
+                ? "SAF Folder Linked"
+                : (status == LogseqSync.StorageStatus.DIRECT_SHARED_WRITABLE ? "Direct Shared Storage" : "App-Private Fallback");
+
+        String[] items = safUri != null
+                ? new String[]{
+                        "Sync Logseq Journal Now",
+                        "Clock Format: " + TaktoPrefs.getClockModeLabel(this),
+                        "Change Logseq Folder (SAF)",
+                        "Unlink Logseq SAF Folder"
+                }
+                : new String[]{
+                        "Sync Logseq Journal Now",
+                        "Clock Format: " + TaktoPrefs.getClockModeLabel(this),
+                        "Connect Logseq Folder (SAF)"
+                };
+
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("TAKTO SETTINGS // " + storageLabel)
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (which == 0) {
+                            syncFromLogseqAsync(true);
+                        } else if (which == 1) {
+                            showClockModeDialog();
+                        } else if (which == 2) {
+                            requestSafDirectoryAccess();
+                        } else if (which == 3 && safUri != null) {
+                            try {
+                                int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                                getContentResolver().releasePersistableUriPermission(safUri, flags);
+                            } catch (Exception ignored) {
+                            }
+                            LogseqSync.setPersistedSafUri(MainActivity.this, null);
+                            checkStorageAccess();
+                            Toast.makeText(MainActivity.this, "SAF folder unlinked", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showClockModeDialog() {
+        final String[] labels = new String[]{"System default", "12-hour", "24-hour"};
+        final String[] modes = new String[]{TaktoPrefs.CLOCK_SYSTEM, TaktoPrefs.CLOCK_12H, TaktoPrefs.CLOCK_24H};
+        String current = TaktoPrefs.getClockMode(this);
+        int checked = 0;
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i].equals(current)) {
+                checked = i;
+                break;
+            }
+        }
+
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Clock Format")
+                .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        TaktoPrefs.setClockMode(MainActivity.this, modes[which]);
+                        metroView.refreshClockFormat();
+                        dialog.dismiss();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void syncFromLogseqAsync(final boolean showFeedback) {
         AppExecutors.getInstance().diskIO().execute(new Runnable() {
             @Override
             public void run() {
@@ -450,16 +541,32 @@ public class MainActivity extends Activity {
                 }
 
                 if (lines.isEmpty()) {
+                    if (showFeedback) {
+                        AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, "No Logseq journal found for today", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
                     return;
                 }
 
                 List<LogseqSync.ParsedEntry> parsed = LogseqSync.parseJournalLines(todayFile, lines);
                 final int changes = dbHelper.reconcileFromLogseq(todayFile, parsed);
-                if (changes > 0) {
+                if (changes > 0 || showFeedback) {
                     AppExecutors.getInstance().mainThread().execute(new Runnable() {
                         @Override
                         public void run() {
-                            refreshAllViews();
+                            if (changes > 0) {
+                                refreshAllViews();
+                            }
+                            if (showFeedback) {
+                                String msg = changes > 0
+                                        ? "Synced " + changes + " change(s) from Logseq"
+                                        : "Logseq journal already up to date";
+                                Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+                            }
                         }
                     });
                 }
@@ -491,7 +598,7 @@ public class MainActivity extends Activity {
         super.onResume();
         refreshAllViews();
         checkStorageAccess();
-        syncFromLogseqAsync();
+        syncFromLogseqAsync(false);
     }
 
     @Override

@@ -9,7 +9,6 @@ import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.CheckBox;
@@ -19,6 +18,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.util.AppExecutors;
+import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -68,8 +68,15 @@ public class MetroDashboardView extends ScrollView {
     }
 
     private void updateTimeFormat() {
-        boolean is24 = DateFormat.is24HourFormat(getContext());
+        boolean is24 = TaktoPrefs.is24HourClock(getContext());
         timeFormat = new SimpleDateFormat(is24 ? "HH:mm" : "h:mm a", Locale.US);
+    }
+
+    public void refreshClockFormat() {
+        updateTimeFormat();
+        if (clockView != null) {
+            clockView.setText(timeFormat.format(new Date()));
+        }
     }
 
     private void init() {
