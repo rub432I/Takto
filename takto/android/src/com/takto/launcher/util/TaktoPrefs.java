@@ -31,6 +31,7 @@ public class TaktoPrefs {
     private static final String KEY_CLOCK_MODE = "clock_mode";
     private static final String KEY_PINNED_APPS = "pinned_apps";
     private static final String KEY_MONOCHROME_ICONS = "monochrome_icons";
+    private static final String KEY_COLLAPSED_CATS = "collapsed_categories";
     private static final int MAX_PINNED_APPS = 6;
 
     public static String getClockMode(Context context) {
@@ -155,5 +156,29 @@ public class TaktoPrefs {
     public static void setMonochromeIcons(Context context, boolean enabled) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_MONOCHROME_ICONS, enabled).apply();
+    }
+
+    public static boolean isCategoryCollapsed(Context context, String category) {
+        if (category == null) return false;
+        java.util.Set<String> set = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getStringSet(KEY_COLLAPSED_CATS, new java.util.HashSet<String>());
+        return set.contains(category);
+    }
+
+    public static boolean toggleCategoryCollapsed(Context context, String category) {
+        if (category == null) return false;
+        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        java.util.Set<String> set = new java.util.HashSet<>(
+                sp.getStringSet(KEY_COLLAPSED_CATS, new java.util.HashSet<String>()));
+        boolean collapsed;
+        if (set.contains(category)) {
+            set.remove(category);
+            collapsed = false;
+        } else {
+            set.add(category);
+            collapsed = true;
+        }
+        sp.edit().putStringSet(KEY_COLLAPSED_CATS, set).apply();
+        return collapsed;
     }
 }

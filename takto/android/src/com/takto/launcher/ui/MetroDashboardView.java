@@ -92,7 +92,7 @@ public class MetroDashboardView extends ScrollView {
     }
 
     private GradientDrawable createCardDrawable(String bgColor, String borderColor) {
-        return UiUtils.flatCard(getContext(), UiUtils.COLOR_SURFACE, 12);
+        return Theme.card(getContext());
     }
 
     private void updateTimeFormat() {
@@ -148,9 +148,9 @@ public class MetroDashboardView extends ScrollView {
 
         clockView = new TextView(ctx);
         clockView.setText(timeFormat.format(new Date()));
-        clockView.setTextSize(32);
+        clockView.setTextSize(Theme.TEXT_HERO);
         clockView.setTypeface(TaktoFont.bold(ctx));
-        clockView.setTextColor(UiUtils.COLOR_YELLOW);
+        clockView.setTextColor(Theme.ACCENT);
         heroCard.addView(clockView);
 
         LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(
@@ -184,20 +184,20 @@ public class MetroDashboardView extends ScrollView {
 
         expenseBreakdownView = new TextView(ctx);
         expenseBreakdownView.setText("Week $0.00  ·  Month $0.00");
-        expenseBreakdownView.setTextSize(10);
-        expenseBreakdownView.setTypeface(TaktoFont.medium(ctx));
-        expenseBreakdownView.setTextColor(UiUtils.COLOR_MUTED);
+        expenseBreakdownView.setTextSize(Theme.TEXT_XS);
+        expenseBreakdownView.setTypeface(Typeface.MONOSPACE);
+        expenseBreakdownView.setTextColor(Theme.MUTED);
         expenseBreakdownView.setGravity(Gravity.END);
         expenseBreakdownView.setPadding(0, UiUtils.dpToPx(ctx, 6), 0, 0);
         contentLayout.addView(expenseBreakdownView);
 
         // 3. Quick Action Tiles Container (Pinned Apps)
         TextView quickTitle = new TextView(ctx);
-        quickTitle.setText("QUICK LAUNCH");
-        quickTitle.setTextSize(10);
+        quickTitle.setText("Quick Launch");
+        quickTitle.setTextSize(Theme.TEXT_MD);
         quickTitle.setTypeface(TaktoFont.bold(ctx));
-        quickTitle.setTextColor(UiUtils.COLOR_MUTED);
-        quickTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
+        quickTitle.setTextColor(Theme.WHITE);
+        quickTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
         contentLayout.addView(quickTitle);
 
         quickLaunchContainer = new LinearLayout(ctx);
@@ -207,37 +207,37 @@ public class MetroDashboardView extends ScrollView {
 
         // 4. Active Tasks Container
         TextView taskSectionTitle = new TextView(ctx);
-        taskSectionTitle.setText("ACTIVE TASKS");
-        taskSectionTitle.setTextSize(10);
+        taskSectionTitle.setText("Tasks");
+        taskSectionTitle.setTextSize(Theme.TEXT_MD);
         taskSectionTitle.setTypeface(TaktoFont.bold(ctx));
-        taskSectionTitle.setTextColor(UiUtils.COLOR_MUTED);
-        taskSectionTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
+        taskSectionTitle.setTextColor(Theme.WHITE);
+        taskSectionTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
         contentLayout.addView(taskSectionTitle);
 
         taskContainer = new LinearLayout(ctx);
         taskContainer.setOrientation(LinearLayout.VERTICAL);
-        taskContainer.setBackground(createCardDrawable("#080A0E", "#1E2630"));
+        taskContainer.setBackground(Theme.card(ctx));
         taskContainer.setPadding(UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 14));
         UiUtils.enableSmoothLayout(taskContainer);
         contentLayout.addView(taskContainer);
 
         // 5. Focus Timer Tile
         TextView timerTitle = new TextView(ctx);
-        timerTitle.setText("FOCUS TIMER");
-        timerTitle.setTextSize(10);
+        timerTitle.setText("Timer");
+        timerTitle.setTextSize(Theme.TEXT_MD);
         timerTitle.setTypeface(TaktoFont.bold(ctx));
-        timerTitle.setTextColor(UiUtils.COLOR_MUTED);
-        timerTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
+        timerTitle.setTextColor(Theme.WHITE);
+        timerTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
         contentLayout.addView(timerTitle);
         contentLayout.addView(createTimerTile(ctx));
 
         // 6. Unit Converter Tile
         TextView convTitle = new TextView(ctx);
-        convTitle.setText("UNIT CONVERTER");
-        convTitle.setTextSize(10);
+        convTitle.setText("Converter");
+        convTitle.setTextSize(Theme.TEXT_MD);
         convTitle.setTypeface(TaktoFont.bold(ctx));
-        convTitle.setTextColor(UiUtils.COLOR_MUTED);
-        convTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
+        convTitle.setTextColor(Theme.WHITE);
+        convTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
         contentLayout.addView(convTitle);
         contentLayout.addView(createConverterTile(ctx));
 
@@ -461,7 +461,7 @@ public class MetroDashboardView extends ScrollView {
         Context ctx = getContext();
         TextView tv = new TextView(ctx);
         tv.setText(label + "\n" + value);
-        tv.setTextSize(11);
+        tv.setTextSize(Theme.TEXT_XS);
         tv.setTypeface(TaktoFont.bold(ctx));
         tv.setTextColor(Color.parseColor(colorHex));
         tv.setGravity(Gravity.CENTER);

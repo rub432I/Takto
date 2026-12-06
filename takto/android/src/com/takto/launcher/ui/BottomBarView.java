@@ -31,6 +31,9 @@ public class BottomBarView extends LinearLayout {
     }
 
     private TextView modeIndicator;
+    private TextView pillJournal;
+    private TextView pillTask;
+    private TextView pillExpense;
     private EditText searchInput;
     private TextView actionButton;
     private OnBottomActionListener listener;
@@ -46,14 +49,11 @@ public class BottomBarView extends LinearLayout {
     }
 
     private GradientDrawable createBarDrawable() {
-        return UiUtils.flatCard(getContext(), UiUtils.COLOR_PILL, 24);
+        return UiUtils.flatCard(getContext(), Theme.PILL, Theme.RADIUS_PILL);
     }
 
     private GradientDrawable createButtonDrawable(boolean active) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setShape(GradientDrawable.OVAL);
-        gd.setColor(active ? UiUtils.COLOR_YELLOW : UiUtils.COLOR_WHITE);
-        return gd;
+        return Theme.circle(active ? Theme.ACCENT : Theme.WHITE);
     }
 
     private void init() {
@@ -61,20 +61,32 @@ public class BottomBarView extends LinearLayout {
         setOrientation(VERTICAL);
         GradientDrawable fadeBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.TRANSPARENT, Color.parseColor("#E6000000"), Color.BLACK});
+                new int[]{Color.TRANSPARENT, Color.parseColor("#E6000000"), Theme.BLACK});
         setBackground(fadeBg);
-        setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14));
+        setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14));
 
-        // 1. Contextual mode indicator (hidden when idle to match Ratio)
+        // 1. Tappable prefix pills (j note, t task, $ exp) + contextual mode indicator
+        LinearLayout topRow = new LinearLayout(ctx);
+        topRow.setOrientation(HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        topRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+
+        pillJournal = createPrefixPill("j note", "j ");
+        pillTask = createPrefixPill("t task", "t ");
+        pillExpense = createPrefixPill("$ exp", "$ ");
+        topRow.addView(pillJournal);
+        topRow.addView(pillTask);
+        topRow.addView(pillExpense);
+
         modeIndicator = new TextView(ctx);
         modeIndicator.setText("");
-        modeIndicator.setTextSize(10);
+        modeIndicator.setTextSize(Theme.TEXT_XS);
         modeIndicator.setTypeface(TaktoFont.bold(ctx));
-        modeIndicator.setTextColor(UiUtils.COLOR_YELLOW);
+        modeIndicator.setTextColor(Theme.ACCENT);
         modeIndicator.setGravity(Gravity.END);
-        modeIndicator.setPadding(UiUtils.dpToPx(ctx, 8), 0, UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4));
-        modeIndicator.setVisibility(View.GONE);
-        addView(modeIndicator);
+        modeIndicator.setSingleLine(true);
+        topRow.addView(modeIndicator, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.0f));
+        addView(topRow);
 
         // 2. Ratio-style rounded pill search/capture bar
         LinearLayout inputRow = new LinearLayout(ctx);
@@ -84,10 +96,10 @@ public class BottomBarView extends LinearLayout {
         inputRow.setPadding(UiUtils.dpToPx(ctx, 18), UiUtils.dpToPx(ctx, 7), UiUtils.dpToPx(ctx, 7), UiUtils.dpToPx(ctx, 7));
 
         searchInput = new EditText(ctx);
-        searchInput.setHint("Tap to search, j / t / $ / math");
-        searchInput.setHintTextColor(UiUtils.COLOR_MUTED);
-        searchInput.setTextColor(UiUtils.COLOR_WHITE);
-        searchInput.setTextSize(14);
+        searchInput.setHint("Tap to search or capture...");
+        searchInput.setHintTextColor(Theme.MUTED);
+        searchInput.setTextColor(Theme.WHITE);
+        searchInput.setTextSize(Theme.TEXT_MD);
         searchInput.setTypeface(TaktoFont.regular(ctx));
         searchInput.setBackground(null);
         searchInput.setSingleLine(true);
@@ -99,17 +111,55 @@ public class BottomBarView extends LinearLayout {
         // 3. Circular Ratio button (opens Settings when idle)
         actionButton = new TextView(ctx);
         actionButton.setText("⊙");
-        actionButton.setTextSize(15);
+        actionButton.setTextSize(Theme.TEXT_MD);
         actionButton.setTypeface(TaktoFont.bold(ctx));
-        actionButton.setTextColor(Color.BLACK);
+        actionButton.setTextColor(Theme.BLACK);
         actionButton.setGravity(Gravity.CENTER);
-        int btnSize = UiUtils.dpToPx(ctx, 34);
+        int btnSize = UiUtils.dpToPx(ctx, 36);
         actionButton.setBackground(createButtonDrawable(false));
         UiUtils.attachPressAnimation(actionButton);
         inputRow.addView(actionButton, new LinearLayout.LayoutParams(btnSize, btnSize));
 
         addView(inputRow);
         setupEvents();
+    }
+
+    private TextView createPrefixPill(String label, final String prefix) {
+        Context ctx = getContext();
+        TextView tv = new TextView(ctx);
+        tv.setText(label);
+        tv.setTextSize(Theme.TEXT_XS);
+        tv.setTypeface(TaktoFont.medium(ctx));
+        tv.setTextColor(Theme.WHITE);
+        tv.setBackground(Theme.pill(ctx, false));
+        tv.setPadding(UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 5));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, UiUtils.dpToPx(ctx, 6), 0);
+        tv.setLayoutParams(lp);
+        UiUtils.attachPressAnimation(tv);
+        tv.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                searchInput.setText(prefix);
+                searchInput.setSelection(prefix.length());
+                searchInput.requestFocus();
+            }
+        });
+        return tv;
+    }
+
+    private void updatePrefixPills(String activeMode) {
+        Context ctx = getContext();
+        stylePill(ctx, pillJournal, "journal".equals(activeMode));
+        stylePill(ctx, pillTask, "task".equals(activeMode));
+        stylePill(ctx, pillExpense, "expense".equals(activeMode));
+    }
+
+    private void stylePill(Context ctx, TextView tv, boolean active) {
+        tv.setBackground(Theme.pill(ctx, active));
+        tv.setTextColor(active ? Theme.BLACK : Theme.WHITE);
+        tv.setTypeface(active ? TaktoFont.bold(ctx) : TaktoFont.medium(ctx));
     }
 
     private void setupEvents() {
@@ -152,51 +202,55 @@ public class BottomBarView extends LinearLayout {
 
         if (trimmed.isEmpty()) {
             modeIndicator.setText("");
-            modeIndicator.setVisibility(View.GONE);
+            updatePrefixPills("");
             actionButton.setText("⊙");
             actionButton.setBackground(createButtonDrawable(false));
             if (listener != null) listener.onFilterApps("");
             return;
         }
-        modeIndicator.setVisibility(View.VISIBLE);
 
         // Check trimmed prefixes
         if (trimmed.startsWith("j ") || trimmed.startsWith("j\t") || trimmed.equals("j")) {
-            modeIndicator.setText("JOURNAL");
-            modeIndicator.setTextColor(UiUtils.COLOR_YELLOW);
+            updatePrefixPills("journal");
+            modeIndicator.setText("LOG");
+            modeIndicator.setTextColor(Theme.ACCENT);
             actionButton.setText("+");
             actionButton.setBackground(createButtonDrawable(true));
             if (listener != null) listener.onFilterApps("");
         } else if (trimmed.startsWith("t ") || trimmed.startsWith("t\t") || trimmed.equals("t")) {
-            modeIndicator.setText("TASK");
-            modeIndicator.setTextColor(UiUtils.COLOR_YELLOW);
+            updatePrefixPills("task");
+            modeIndicator.setText("TODO");
+            modeIndicator.setTextColor(Theme.ACCENT);
             actionButton.setText("✓");
             actionButton.setBackground(createButtonDrawable(true));
             if (listener != null) listener.onFilterApps("");
         } else if (trimmed.startsWith("$ ") || trimmed.startsWith("$\t") || trimmed.equals("$")) {
-            modeIndicator.setText("EXPENSE");
-            modeIndicator.setTextColor(UiUtils.COLOR_YELLOW);
+            updatePrefixPills("expense");
+            modeIndicator.setText("#EXP");
+            modeIndicator.setTextColor(Theme.ACCENT);
             actionButton.setText("$");
             actionButton.setBackground(createButtonDrawable(true));
             if (listener != null) listener.onFilterApps("");
         } else if (MathEvaluator.isPotentialMath(trimmed)) {
+            updatePrefixPills("");
             String mathRes = MathEvaluator.evaluate(trimmed);
             if (mathRes != null) {
                 currentMathResult = mathRes;
                 modeIndicator.setText("= " + mathRes);
-                modeIndicator.setTextColor(UiUtils.COLOR_YELLOW);
+                modeIndicator.setTextColor(Theme.ACCENT);
                 actionButton.setText("=");
                 actionButton.setBackground(createButtonDrawable(true));
             } else {
                 modeIndicator.setText("CALC");
-                modeIndicator.setTextColor(UiUtils.COLOR_MUTED);
+                modeIndicator.setTextColor(Theme.MUTED);
                 actionButton.setText("=");
                 actionButton.setBackground(createButtonDrawable(false));
             }
             if (listener != null) listener.onFilterApps("");
         } else {
-            modeIndicator.setText("APPS · " + trimmed);
-            modeIndicator.setTextColor(UiUtils.COLOR_MUTED);
+            updatePrefixPills("");
+            modeIndicator.setText("APPS");
+            modeIndicator.setTextColor(Theme.MUTED);
             actionButton.setText("→");
             actionButton.setBackground(createButtonDrawable(true));
             if (listener != null) listener.onFilterApps(trimmed);

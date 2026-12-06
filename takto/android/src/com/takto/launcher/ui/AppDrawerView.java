@@ -1,29 +1,35 @@
 package com.takto.launcher.ui;
 
 import android.app.AlertDialog;
+import android.app.AppOpsManager;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.Color;
+import android.content.pm.ShortcutInfo;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Process;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.LruCache;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.BaseAdapter;
-import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.takto.launcher.util.AppExecutors;
@@ -33,15 +39,18 @@ import com.takto.launcher.util.UiUtils;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * AppDrawerView: Right page application registry & fast launcher.
- * Features asynchronous manifest discovery on appScanner executor,
- * lazy LRU icon decoding, real-time filtering, and long-press management actions.
+ * AppDrawerView: Ratio-inspired collapsible category drawer ("The Tree")
+ * with ApplicationInfo.category grouping, UsageStatsManager minutes,
+ * API 33+ AdaptiveIconDrawable monochrome tinting, and LauncherApps shortcuts.
  */
-public class AppDrawerView extends LinearLayout {
+public class AppDrawerView extends ScrollView {
 
     public interface OnAppPinChangeListener {
         void onPinnedAppsChanged();
@@ -50,29 +59,24 @@ public class AppDrawerView extends LinearLayout {
     public static class AppEntry {
         public String label;
         public String packageName;
-        public String activityName;
+        public String category;
+        public long usageMinutes;
     }
 
     private OnAppPinChangeListener pinChangeListener;
-
-    public void setOnAppPinChangeListener(OnAppPinChangeListener listener) {
-        this.pinChangeListener = listener;
-    }
-
     private final List<AppEntry> allApps = new ArrayList<>();
-    private final List<AppEntry> filteredApps = new ArrayList<>();
-    private final LruCache<String, Drawable> iconCache;
+    private final LruCache<String, Drawable> iconCache = new LruCache<>(96);
     private final ColorMatrixColorFilter monoFilter;
     private boolean monochromeIcons;
-    private TextView monoToggleBtn;
-    private TextView countLabel;
-    private GridView gridView;
-    private AppListAdapter adapter;
+    private String currentQuery = "";
+
+    private LinearLayout rootContainer;
+    private TextView usageBanner;
+    private LinearLayout categoriesContainer;
     private BroadcastReceiver packageReceiver;
 
     public AppDrawerView(Context context) {
         super(context);
-        this.iconCache = new LruCache<String, Drawable>(64);
         ColorMatrix cm = new ColorMatrix();
         cm.setSaturation(0f);
         this.monoFilter = new ColorMatrixColorFilter(cm);
@@ -80,71 +84,83 @@ public class AppDrawerView extends LinearLayout {
         init();
     }
 
-    private GradientDrawable createItemDrawable() {
-        return UiUtils.flatCard(getContext(), UiUtils.COLOR_SURFACE, 10);
+    public void setOnAppPinChangeListener(OnAppPinChangeListener listener) {
+        this.pinChangeListener = listener;
     }
 
     private void init() {
         Context ctx = getContext();
-        setOrientation(VERTICAL);
-        setBackgroundColor(UiUtils.COLOR_BLACK);
-        setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 36), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 84));
+        setBackgroundColor(Theme.BLACK);
+        setVerticalScrollBarEnabled(false);
 
-        LinearLayout headerRow = new LinearLayout(ctx);
-        headerRow.setOrientation(HORIZONTAL);
-        headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(UiUtils.dpToPx(ctx, 2), 0, UiUtils.dpToPx(ctx, 2), UiUtils.dpToPx(ctx, 12));
+        rootContainer = new LinearLayout(ctx);
+        rootContainer.setOrientation(LinearLayout.VERTICAL);
+        rootContainer.setPadding(
+                UiUtils.dpToPx(ctx, 16),
+                UiUtils.dpToPx(ctx, 36),
+                UiUtils.dpToPx(ctx, 16),
+                UiUtils.dpToPx(ctx, 110));
+        UiUtils.enableSmoothLayout(rootContainer);
 
-        TextView header = new TextView(ctx);
-        header.setText("All Apps");
-        header.setTextSize(22);
-        header.setTypeface(TaktoFont.bold(ctx));
-        header.setTextColor(UiUtils.COLOR_WHITE);
-        headerRow.addView(header, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.0f));
+        usageBanner = new TextView(ctx);
+        usageBanner.setText("Tap to enable Usage Access for app minutes");
+        usageBanner.setTextSize(Theme.TEXT_XS);
+        usageBanner.setTypeface(TaktoFont.medium(ctx));
+        usageBanner.setTextColor(Theme.MUTED);
+        usageBanner.setGravity(Gravity.CENTER);
+        usageBanner.setBackground(Theme.card(ctx));
+        int bp = UiUtils.dpToPx(ctx, 10);
+        usageBanner.setPadding(bp, bp, bp, bp);
+        LinearLayout.LayoutParams bannerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bannerLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 14));
+        usageBanner.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    getContext().startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        UiUtils.attachPressAnimation(usageBanner);
+        rootContainer.addView(usageBanner, bannerLp);
 
-        countLabel = new TextView(ctx);
-        countLabel.setText("0");
-        countLabel.setTextSize(11);
-        countLabel.setTypeface(TaktoFont.medium(ctx));
-        countLabel.setTextColor(UiUtils.COLOR_MUTED);
-        headerRow.addView(countLabel);
-        addView(headerRow);
+        categoriesContainer = new LinearLayout(ctx);
+        categoriesContainer.setOrientation(LinearLayout.VERTICAL);
+        UiUtils.enableSmoothLayout(categoriesContainer);
+        rootContainer.addView(categoriesContainer);
 
-        gridView = new GridView(ctx);
-        gridView.setNumColumns(4);
-        gridView.setHorizontalSpacing(UiUtils.dpToPx(ctx, 8));
-        gridView.setVerticalSpacing(UiUtils.dpToPx(ctx, 8));
-        gridView.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        gridView.setVerticalScrollBarEnabled(false);
-
-        adapter = new AppListAdapter();
-        gridView.setAdapter(adapter);
-        addView(gridView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(rootContainer);
 
         reloadApps();
         registerPackageReceiver();
     }
 
     public void reloadApps() {
-        // Runs on separate appScanner executor to prevent blocking SQLite/file sync
         AppExecutors.getInstance().appScanner().execute(new Runnable() {
             @Override
             public void run() {
-                PackageManager pm = getContext().getPackageManager();
+                Context ctx = getContext();
+                PackageManager pm = ctx.getPackageManager();
+                final boolean hasUsage = hasUsageStatsPermission(ctx);
+                Map<String, Long> usageMinsMap = hasUsage ? queryTodayUsageMinutes(ctx) : new HashMap<String, Long>();
+
                 Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
                 mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-
-                List<ResolveInfo> pkgAppsList = pm.queryIntentActivities(mainIntent, 0);
+                List<ResolveInfo> resolved = pm.queryIntentActivities(mainIntent, 0);
                 final List<AppEntry> loaded = new ArrayList<>();
+                String selfPkg = ctx.getPackageName();
 
-                for (ResolveInfo info : pkgAppsList) {
-                    if (info.activityInfo.packageName.equals(getContext().getPackageName())) {
-                        continue;
-                    }
+                for (ResolveInfo info : resolved) {
+                    String pkg = info.activityInfo.packageName;
+                    if (selfPkg.equals(pkg)) continue;
                     AppEntry entry = new AppEntry();
                     entry.label = info.loadLabel(pm).toString();
-                    entry.packageName = info.activityInfo.packageName;
-                    entry.activityName = info.activityInfo.name;
+                    entry.packageName = pkg;
+                    entry.category = resolveCategory(info.activityInfo.applicationInfo);
+                    Long mins = usageMinsMap.get(pkg);
+                    entry.usageMinutes = mins != null ? mins : 0L;
                     loaded.add(entry);
                 }
 
@@ -158,13 +174,420 @@ public class AppDrawerView extends LinearLayout {
                 AppExecutors.getInstance().mainThread().execute(new Runnable() {
                     @Override
                     public void run() {
+                        usageBanner.setVisibility(hasUsage ? View.GONE : View.VISIBLE);
                         allApps.clear();
                         allApps.addAll(loaded);
-                        filter(null);
+                        renderCategories();
                     }
                 });
             }
         });
+    }
+
+    private static String resolveCategory(ApplicationInfo ai) {
+        if (ai == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return "Other";
+        }
+        switch (ai.category) {
+            case ApplicationInfo.CATEGORY_PRODUCTIVITY:
+                return "Productivity";
+            case ApplicationInfo.CATEGORY_SOCIAL:
+                return "Social";
+            case ApplicationInfo.CATEGORY_AUDIO:
+            case ApplicationInfo.CATEGORY_VIDEO:
+            case ApplicationInfo.CATEGORY_IMAGE:
+                return "Media";
+            case ApplicationInfo.CATEGORY_GAME:
+                return "Games";
+            case ApplicationInfo.CATEGORY_MAPS:
+            case ApplicationInfo.CATEGORY_NEWS:
+                return "Essentials";
+            default:
+                return "Other";
+        }
+    }
+
+    private static boolean hasUsageStatsPermission(Context ctx) {
+        try {
+            AppOpsManager appOps = (AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
+            if (appOps == null) return false;
+            int mode = appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    ctx.getPackageName());
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static Map<String, Long> queryTodayUsageMinutes(Context ctx) {
+        Map<String, Long> map = new HashMap<>();
+        try {
+            UsageStatsManager usm = (UsageStatsManager) ctx.getSystemService(Context.USAGE_STATS_SERVICE);
+            if (usm == null) return map;
+            long now = System.currentTimeMillis();
+            long dayAgo = now - 24L * 60L * 60L * 1000L;
+            List<UsageStats> stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, dayAgo, now);
+            if (stats != null) {
+                for (UsageStats u : stats) {
+                    long mins = u.getTotalTimeInForeground() / 60000L;
+                    if (mins > 0) {
+                        Long prev = map.get(u.getPackageName());
+                        map.put(u.getPackageName(), (prev != null ? prev : 0L) + mins);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return map;
+    }
+
+    public static String formatMinutes(long mins) {
+        if (mins <= 0) return "";
+        if (mins < 60) return mins + "min";
+        long h = mins / 60;
+        long m = mins % 60;
+        return m > 0 ? (h + "h " + m + "m") : (h + "h");
+    }
+
+    public void filter(String query) {
+        this.currentQuery = query != null ? query.trim().toLowerCase(Locale.US) : "";
+        renderCategories();
+    }
+
+    public AppEntry getTopMatch() {
+        if (currentQuery.isEmpty()) {
+            return allApps.isEmpty() ? null : allApps.get(0);
+        }
+        for (AppEntry app : allApps) {
+            if (app.label.toLowerCase(Locale.US).contains(currentQuery)
+                    || app.packageName.toLowerCase(Locale.US).contains(currentQuery)) {
+                return app;
+            }
+        }
+        return null;
+    }
+
+    private void renderCategories() {
+        Context ctx = getContext();
+        categoriesContainer.removeAllViews();
+
+        if (!currentQuery.isEmpty()) {
+            List<AppEntry> matches = new ArrayList<>();
+            for (AppEntry app : allApps) {
+                if (app.label.toLowerCase(Locale.US).contains(currentQuery)
+                        || app.packageName.toLowerCase(Locale.US).contains(currentQuery)) {
+                    matches.add(app);
+                }
+            }
+            addCategorySection(ctx, "Search results", matches, false);
+            return;
+        }
+
+        Map<String, List<AppEntry>> grouped = new LinkedHashMap<>();
+        List<AppEntry> favorites = new ArrayList<>();
+        List<AppEntry> mostUsed = new ArrayList<>();
+
+        for (AppEntry app : allApps) {
+            if (TaktoPrefs.isPinned(ctx, app.packageName)) {
+                favorites.add(app);
+            }
+            if (app.usageMinutes >= 5) {
+                mostUsed.add(app);
+            }
+        }
+        if (!favorites.isEmpty()) {
+            grouped.put("Favorites", favorites);
+        }
+        if (!mostUsed.isEmpty()) {
+            Collections.sort(mostUsed, new Comparator<AppEntry>() {
+                @Override
+                public int compare(AppEntry a, AppEntry b) {
+                    return Long.compare(b.usageMinutes, a.usageMinutes);
+                }
+            });
+            grouped.put("Most used", mostUsed.subList(0, Math.min(8, mostUsed.size())));
+        }
+
+        String[] order = new String[]{"Essentials", "Productivity", "Social", "Media", "Games", "Other"};
+        for (String cat : order) {
+            List<AppEntry> items = new ArrayList<>();
+            for (AppEntry app : allApps) {
+                if (cat.equals(app.category)) {
+                    items.add(app);
+                }
+            }
+            if (!items.isEmpty()) {
+                grouped.put(cat, items);
+            }
+        }
+
+        for (Map.Entry<String, List<AppEntry>> sec : grouped.entrySet()) {
+            addCategorySection(ctx, sec.getKey(), sec.getValue(), true);
+        }
+    }
+
+    private void addCategorySection(final Context ctx, final String title, List<AppEntry> apps, boolean collapsible) {
+        long totalMins = 0;
+        for (AppEntry a : apps) totalMins += a.usageMinutes;
+
+        LinearLayout headerRow = new LinearLayout(ctx);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(UiUtils.dpToPx(ctx, 2), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 2), UiUtils.dpToPx(ctx, 10));
+
+        TextView titleTv = new TextView(ctx);
+        titleTv.setText(title);
+        titleTv.setTextSize(Theme.TEXT_LG);
+        titleTv.setTypeface(TaktoFont.bold(ctx));
+        titleTv.setTextColor(Theme.WHITE);
+        headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        String rightStr = totalMins > 0 ? formatMinutes(totalMins) : (apps.size() + "");
+        TextView metaTv = new TextView(ctx);
+        metaTv.setText(rightStr);
+        metaTv.setTextSize(Theme.TEXT_XS);
+        metaTv.setTypeface(TaktoFont.medium(ctx));
+        metaTv.setTextColor(Theme.MUTED);
+        headerRow.addView(metaTv);
+
+        final LinearLayout gridHolder = new LinearLayout(ctx);
+        gridHolder.setOrientation(LinearLayout.VERTICAL);
+        boolean collapsed = collapsible && TaktoPrefs.isCategoryCollapsed(ctx, title);
+        gridHolder.setVisibility(collapsed ? View.GONE : View.VISIBLE);
+
+        if (collapsible) {
+            UiUtils.attachPressAnimation(headerRow);
+            headerRow.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    boolean nowCollapsed = TaktoPrefs.toggleCategoryCollapsed(ctx, title);
+                    gridHolder.setVisibility(nowCollapsed ? View.GONE : View.VISIBLE);
+                }
+            });
+        }
+
+        int gap = UiUtils.dpToPx(ctx, 8);
+        for (int i = 0; i < apps.size(); i += 4) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setWeightSum(4.0f);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.setMargins(0, 0, 0, gap);
+
+            for (int col = 0; col < 4; col++) {
+                LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
+                if (col < 3) cellLp.setMargins(0, 0, gap, 0);
+
+                if (i + col < apps.size()) {
+                    row.addView(createAppTile(ctx, apps.get(i + col)), cellLp);
+                } else {
+                    row.addView(new View(ctx), cellLp);
+                }
+            }
+            gridHolder.addView(row, rowLp);
+        }
+
+        categoriesContainer.addView(headerRow);
+        categoriesContainer.addView(gridHolder);
+    }
+
+    private View createAppTile(final Context ctx, final AppEntry app) {
+        LinearLayout tile = new LinearLayout(ctx);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(Theme.tile(ctx));
+        tile.setPadding(UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 10));
+        tile.setMinimumHeight(UiUtils.dpToPx(ctx, 92));
+
+        boolean pinned = TaktoPrefs.isPinned(ctx, app.packageName);
+        View accentBar = new View(ctx);
+        accentBar.setBackgroundColor(Theme.ACCENT);
+        accentBar.setVisibility(pinned ? View.VISIBLE : View.INVISIBLE);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                UiUtils.dpToPx(ctx, 22), UiUtils.dpToPx(ctx, 2));
+        barLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+        tile.addView(accentBar, barLp);
+
+        final ImageView iconView = new ImageView(ctx);
+        int iconSize = UiUtils.dpToPx(ctx, 28);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
+        iconLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 6));
+        tile.addView(iconView, iconLp);
+
+        iconView.setTag(app.packageName);
+        Drawable cached = iconCache.get(app.packageName);
+        if (cached != null) {
+            applyIconDrawable(iconView, cached);
+        } else {
+            AppExecutors.getInstance().appScanner().execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        final Drawable raw = ctx.getPackageManager().getApplicationIcon(app.packageName);
+                        iconCache.put(app.packageName, raw);
+                        AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (app.packageName.equals(iconView.getTag())) {
+                                    applyIconDrawable(iconView, raw);
+                                }
+                            }
+                        });
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+
+        TextView label = new TextView(ctx);
+        label.setText(app.label);
+        label.setTextSize(Theme.TEXT_XS);
+        label.setTypeface(TaktoFont.medium(ctx));
+        label.setTextColor(Theme.WHITE);
+        label.setGravity(Gravity.CENTER);
+        label.setMaxLines(1);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        tile.addView(label);
+
+        String minsStr = formatMinutes(app.usageMinutes);
+        if (!minsStr.isEmpty()) {
+            TextView minsTv = new TextView(ctx);
+            minsTv.setText(minsStr);
+            minsTv.setTextSize(Theme.TEXT_XS);
+            minsTv.setTypeface(TaktoFont.regular(ctx));
+            minsTv.setTextColor(Theme.MUTED);
+            minsTv.setGravity(Gravity.CENTER);
+            tile.addView(minsTv);
+        }
+
+        tile.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(app.packageName);
+                if (launch != null) {
+                    ctx.startActivity(launch);
+                }
+            }
+        });
+
+        tile.setOnLongClickListener(new OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                showAppActionDialog(app);
+                return true;
+            }
+        });
+
+        UiUtils.attachPressAnimation(tile);
+        return tile;
+    }
+
+    private void applyIconDrawable(ImageView iv, Drawable raw) {
+        if (!monochromeIcons) {
+            iv.setColorFilter(null);
+            iv.setImageDrawable(raw);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && raw instanceof AdaptiveIconDrawable) {
+            Drawable mono = ((AdaptiveIconDrawable) raw).getMonochrome();
+            if (mono != null) {
+                Drawable mutated = mono.mutate();
+                mutated.setTint(Theme.WHITE);
+                iv.setColorFilter(null);
+                iv.setImageDrawable(mutated);
+                return;
+            }
+        }
+        iv.setImageDrawable(raw);
+        iv.setColorFilter(monoFilter);
+    }
+
+    private void showAppActionDialog(final AppEntry app) {
+        final Context ctx = getContext();
+        final List<ShortcutInfo> shortcuts = queryAppShortcuts(ctx, app.packageName);
+        boolean isPinned = TaktoPrefs.isPinned(ctx, app.packageName);
+
+        final List<String> labels = new ArrayList<>();
+        labels.add("Launch");
+        for (ShortcutInfo s : shortcuts) {
+            CharSequence sl = s.getShortLabel();
+            if (sl != null) labels.add("Shortcut: " + sl);
+        }
+        labels.add(isPinned ? "Unpin from Favorites" : "Pin to Favorites");
+        labels.add("Monochrome Icons: " + (monochromeIcons ? "ON" : "OFF"));
+        labels.add("App Info");
+        labels.add("Uninstall");
+
+        new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle(app.label)
+                .setItems(labels.toArray(new CharSequence[0]), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        int shortcutCount = shortcuts.size();
+                        if (which == 0) {
+                            Intent launchIntent = ctx.getPackageManager().getLaunchIntentForPackage(app.packageName);
+                            if (launchIntent != null) ctx.startActivity(launchIntent);
+                        } else if (which <= shortcutCount) {
+                            launchShortcut(ctx, shortcuts.get(which - 1));
+                        } else {
+                            int idx = which - shortcutCount;
+                            if (idx == 1) {
+                                boolean nowPinned = TaktoPrefs.togglePinnedApp(ctx, app.label, app.packageName);
+                                Toast.makeText(ctx, (nowPinned ? "Pinned " : "Unpinned ") + app.label, Toast.LENGTH_SHORT).show();
+                                if (pinChangeListener != null) pinChangeListener.onPinnedAppsChanged();
+                                renderCategories();
+                            } else if (idx == 2) {
+                                monochromeIcons = !monochromeIcons;
+                                TaktoPrefs.setMonochromeIcons(ctx, monochromeIcons);
+                                renderCategories();
+                            } else if (idx == 3) {
+                                Intent infoIntent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                                infoIntent.setData(Uri.parse("package:" + app.packageName));
+                                ctx.startActivity(infoIntent);
+                            } else if (idx == 4) {
+                                Intent deleteIntent = new Intent(Intent.ACTION_DELETE);
+                                deleteIntent.setData(Uri.parse("package:" + app.packageName));
+                                ctx.startActivity(deleteIntent);
+                            }
+                        }
+                    }
+                })
+                .show();
+    }
+
+    private List<ShortcutInfo> queryAppShortcuts(Context ctx, String pkg) {
+        List<ShortcutInfo> result = new ArrayList<>();
+        try {
+            LauncherApps la = (LauncherApps) ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+            if (la == null || !la.hasShortcutHostPermission()) return result;
+            LauncherApps.ShortcutQuery q = new LauncherApps.ShortcutQuery();
+            q.setPackage(pkg);
+            q.setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+                    | LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
+                    | LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
+            List<ShortcutInfo> found = la.getShortcuts(q, Process.myUserHandle());
+            if (found != null) {
+                for (int i = 0; i < Math.min(3, found.size()); i++) {
+                    result.add(found.get(i));
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return result;
+    }
+
+    private void launchShortcut(Context ctx, ShortcutInfo si) {
+        try {
+            LauncherApps la = (LauncherApps) ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+            if (la != null) {
+                la.startShortcut(si, null, null);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void registerPackageReceiver() {
@@ -194,197 +617,5 @@ public class AppDrawerView extends LinearLayout {
             }
             packageReceiver = null;
         }
-    }
-
-    public void filter(String query) {
-        filteredApps.clear();
-        if (query == null || query.trim().isEmpty()) {
-            filteredApps.addAll(allApps);
-        } else {
-            String lower = query.trim().toLowerCase(Locale.US);
-            for (AppEntry app : allApps) {
-                if (app.label.toLowerCase(Locale.US).contains(lower) ||
-                    app.packageName.toLowerCase(Locale.US).contains(lower)) {
-                    filteredApps.add(app);
-                }
-            }
-        }
-        adapter.notifyDataSetChanged();
-        if (countLabel != null) {
-            countLabel.setText(filteredApps.size() + " apps");
-        }
-    }
-
-    public AppEntry getTopMatch() {
-        if (!filteredApps.isEmpty()) {
-            return filteredApps.get(0);
-        }
-        return null;
-    }
-
-    private void showAppActionDialog(final AppEntry app) {
-        boolean isPinned = TaktoPrefs.isPinned(getContext(), app.packageName);
-        CharSequence[] options = new CharSequence[]{
-                "Launch",
-                isPinned ? "Unpin from Root" : "Pin to Root",
-                "Monochrome Icons: " + (monochromeIcons ? "ON" : "OFF"),
-                "App Info",
-                "Uninstall"
-        };
-        AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), AlertDialog.THEME_DEVICE_DEFAULT_DARK);
-        builder.setTitle(app.label);
-        builder.setItems(options, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                if (which == 0) {
-                    Intent launchIntent = getContext().getPackageManager().getLaunchIntentForPackage(app.packageName);
-                    if (launchIntent != null) {
-                        getContext().startActivity(launchIntent);
-                    }
-                } else if (which == 1) {
-                    boolean nowPinned = TaktoPrefs.togglePinnedApp(getContext(), app.label, app.packageName);
-                    Toast.makeText(getContext(),
-                            (nowPinned ? "Pinned " : "Unpinned ") + app.label,
-                            Toast.LENGTH_SHORT).show();
-                    if (pinChangeListener != null) {
-                        pinChangeListener.onPinnedAppsChanged();
-                    }
-                    adapter.notifyDataSetChanged();
-                } else if (which == 2) {
-                    monochromeIcons = !monochromeIcons;
-                    TaktoPrefs.setMonochromeIcons(getContext(), monochromeIcons);
-                    adapter.notifyDataSetChanged();
-                } else if (which == 3) {
-                    Intent infoIntent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                    infoIntent.setData(Uri.parse("package:" + app.packageName));
-                    getContext().startActivity(infoIntent);
-                } else if (which == 4) {
-                    Intent deleteIntent = new Intent(Intent.ACTION_DELETE);
-                    deleteIntent.setData(Uri.parse("package:" + app.packageName));
-                    getContext().startActivity(deleteIntent);
-                }
-            }
-        });
-        builder.show();
-    }
-
-    private class AppListAdapter extends BaseAdapter {
-        @Override
-        public int getCount() { return filteredApps.size(); }
-        @Override
-        public Object getItem(int pos) { return filteredApps.get(pos); }
-        @Override
-        public long getItemId(int pos) { return pos; }
-
-        @Override
-        public View getView(int pos, View convertView, ViewGroup parent) {
-            Context ctx = getContext();
-            final ViewHolder holder;
-
-            if (convertView == null) {
-                LinearLayout tile = new LinearLayout(ctx);
-                tile.setOrientation(VERTICAL);
-                tile.setGravity(Gravity.CENTER);
-                tile.setPadding(UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 10));
-                tile.setMinimumHeight(UiUtils.dpToPx(ctx, 88));
-                tile.setBackground(createItemDrawable());
-
-                View accentBar = new View(ctx);
-                accentBar.setBackgroundColor(UiUtils.COLOR_YELLOW);
-                LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-                        UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 2));
-                barLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 8));
-                tile.addView(accentBar, barLp);
-
-                ImageView iconView = new ImageView(ctx);
-                int iconSize = UiUtils.dpToPx(ctx, 28);
-                LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(iconSize, iconSize);
-                iconParams.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 8));
-                tile.addView(iconView, iconParams);
-
-                TextView tv = new TextView(ctx);
-                tv.setTextSize(11);
-                tv.setTypeface(TaktoFont.medium(ctx));
-                tv.setTextColor(UiUtils.COLOR_WHITE);
-                tv.setGravity(Gravity.CENTER);
-                tv.setMaxLines(2);
-                tv.setEllipsize(TextUtils.TruncateAt.END);
-                tile.addView(tv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-
-                holder = new ViewHolder();
-                holder.accentBar = accentBar;
-                holder.iconView = iconView;
-                holder.labelView = tv;
-                tile.setTag(holder);
-                UiUtils.attachPressAnimation(tile);
-                convertView = tile;
-            } else {
-                holder = (ViewHolder) convertView.getTag();
-            }
-
-            final AppEntry app = filteredApps.get(pos);
-            boolean pinned = TaktoPrefs.isPinned(ctx, app.packageName);
-            holder.accentBar.setVisibility(pinned ? View.VISIBLE : View.INVISIBLE);
-            holder.labelView.setText(app.label);
-            holder.iconView.setTag(app.packageName);
-
-            // Lazy icon loading via LRU cache and appScanner executor
-            Drawable cached = iconCache.get(app.packageName);
-            if (cached != null) {
-                holder.iconView.setImageDrawable(cached);
-                holder.iconView.setColorFilter(monochromeIcons ? monoFilter : null);
-                holder.iconView.setVisibility(View.VISIBLE);
-            } else {
-                holder.iconView.setImageDrawable(null);
-                AppExecutors.getInstance().appScanner().execute(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            PackageManager pm = getContext().getPackageManager();
-                            final Drawable icon = pm.getApplicationIcon(app.packageName);
-                            iconCache.put(app.packageName, icon);
-
-                            AppExecutors.getInstance().mainThread().execute(new Runnable() {
-                                @Override
-                                public void run() {
-                                    if (app.packageName.equals(holder.iconView.getTag())) {
-                                        holder.iconView.setImageDrawable(icon);
-                                        holder.iconView.setColorFilter(monochromeIcons ? monoFilter : null);
-                                        holder.iconView.setVisibility(View.VISIBLE);
-                                    }
-                                }
-                            });
-                        } catch (Exception ignored) {
-                        }
-                    }
-                });
-            }
-
-            convertView.setOnClickListener(new OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    Intent launchIntent = getContext().getPackageManager().getLaunchIntentForPackage(app.packageName);
-                    if (launchIntent != null) {
-                        getContext().startActivity(launchIntent);
-                    }
-                }
-            });
-
-            convertView.setOnLongClickListener(new OnLongClickListener() {
-                @Override
-                public boolean onLongClick(View v) {
-                    showAppActionDialog(app);
-                    return true;
-                }
-            });
-
-            return convertView;
-        }
-    }
-
-    private static class ViewHolder {
-        View accentBar;
-        ImageView iconView;
-        TextView labelView;
     }
 }

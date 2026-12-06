@@ -27,12 +27,11 @@ import com.takto.launcher.ui.InternalThreadView;
 import com.takto.launcher.ui.MetroDashboardView;
 import com.takto.launcher.ui.TaktoPager;
 import com.takto.launcher.util.AppExecutors;
+import com.takto.launcher.util.JournalStore;
 import com.takto.launcher.util.LogseqSync;
-import com.takto.launcher.util.SafStorageManager;
 import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
-import java.io.File;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -296,18 +295,8 @@ public class MainActivity extends Activity {
                 dbHelper.toggleTaskStatus(taskId, isDone);
 
                 if (entry != null && entry.logseqFile != null) {
-                    Uri treeUri = LogseqSync.getPersistedSafUri(MainActivity.this);
-                    if (treeUri != null) {
-                        Uri docUri = SafStorageManager.findOrCreateFile(
-                                getContentResolver(), treeUri, "journals", entry.logseqFile);
-                        SafStorageManager.updateTaskStatus(
-                                getContentResolver(), treeUri, "journals", entry.logseqFile,
-                                docUri, entry.logseqId, content, isDone);
-                    } else {
-                        File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
-                        File targetFile = new File(journalsDir, entry.logseqFile);
-                        LogseqSync.updateTaskStatusInFile(targetFile, entry.logseqId, content, isDone);
-                    }
+                    JournalStore.forContext(MainActivity.this)
+                            .updateTaskStatus(entry.logseqFile, entry.logseqId, content, isDone);
                 }
 
                 AppExecutors.getInstance().mainThread().execute(new Runnable() {
@@ -329,21 +318,9 @@ public class MainActivity extends Activity {
                 dbHelper.updateEntryContent(entryId, type, newContent);
 
                 if (entry != null && entry.logseqFile != null) {
-                    Uri treeUri = LogseqSync.getPersistedSafUri(MainActivity.this);
-                    if (treeUri != null) {
-                        Uri docUri = SafStorageManager.findOrCreateFile(
-                                getContentResolver(), treeUri, "journals", entry.logseqFile);
-                        SafStorageManager.updateEntryContent(
-                                getContentResolver(), treeUri, "journals", entry.logseqFile,
-                                docUri, entry.type, entry.logseqId,
-                                oldContent, newContent, entry.status, entry.timestamp);
-                    } else {
-                        File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
-                        File targetFile = new File(journalsDir, entry.logseqFile);
-                        LogseqSync.updateEntryContentInFile(
-                                targetFile, entry.type, entry.logseqId,
-                                oldContent, newContent, entry.status, entry.timestamp);
-                    }
+                    JournalStore.forContext(MainActivity.this).updateContent(
+                            entry.logseqFile, entry.type, entry.logseqId,
+                            oldContent, newContent, entry.status, entry.timestamp);
                 }
 
                 AppExecutors.getInstance().mainThread().execute(new Runnable() {
@@ -365,18 +342,8 @@ public class MainActivity extends Activity {
                 dbHelper.deleteEntry(entryId);
 
                 if (entry != null && entry.logseqFile != null) {
-                    Uri treeUri = LogseqSync.getPersistedSafUri(MainActivity.this);
-                    if (treeUri != null) {
-                        Uri docUri = SafStorageManager.findOrCreateFile(
-                                getContentResolver(), treeUri, "journals", entry.logseqFile);
-                        SafStorageManager.deleteEntry(
-                                getContentResolver(), treeUri, "journals", entry.logseqFile,
-                                docUri, entry.logseqId, content);
-                    } else {
-                        File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
-                        File targetFile = new File(journalsDir, entry.logseqFile);
-                        LogseqSync.deleteEntryFromFile(targetFile, entry.logseqId, content);
-                    }
+                    JournalStore.forContext(MainActivity.this)
+                            .delete(entry.logseqFile, entry.logseqId, content);
                 }
 
                 AppExecutors.getInstance().mainThread().execute(new Runnable() {
@@ -467,20 +434,8 @@ public class MainActivity extends Activity {
         if (entry == null || entry.logseqFile == null) {
             return false;
         }
-        Uri treeUri = LogseqSync.getPersistedSafUri(this);
-        if (treeUri != null) {
-            Uri docUri = SafStorageManager.findOrCreateFile(
-                    getContentResolver(), treeUri, "journals", entry.logseqFile);
-            String block = LogseqSync.formatLogseqBlock(
-                    entry.type, entry.content, entry.status, entry.timestamp, entry.logseqId);
-            return SafStorageManager.appendBlock(
-                    getContentResolver(), treeUri, "journals", entry.logseqFile, docUri, block);
-        } else {
-            File journalsDir = LogseqSync.getJournalsDirectory(this);
-            File targetFile = new File(journalsDir, entry.logseqFile);
-            return LogseqSync.appendEntryToFile(
-                    targetFile, entry.type, entry.content, entry.status, entry.timestamp, entry.logseqId);
-        }
+        return JournalStore.forContext(this).append(
+                entry.logseqFile, entry.type, entry.content, entry.status, entry.timestamp, entry.logseqId);
     }
 
     private int retryPendingSyncs() {
@@ -506,17 +461,7 @@ public class MainActivity extends Activity {
                 final int pushed = retryPendingSyncs();
 
                 String targetFileName = journalFileName != null ? journalFileName : LogseqSync.getTodayJournalFileName();
-                Uri treeUri = LogseqSync.getPersistedSafUri(MainActivity.this);
-                List<String> lines;
-
-                if (treeUri != null) {
-                    Uri docUri = SafStorageManager.findFile(getContentResolver(), treeUri, "journals", targetFileName);
-                    lines = SafStorageManager.readLines(getContentResolver(), docUri);
-                } else {
-                    File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
-                    File targetFile = new File(journalsDir, targetFileName);
-                    lines = LogseqSync.readLines(targetFile);
-                }
+                List<String> lines = JournalStore.forContext(MainActivity.this).readLines(targetFileName);
 
                 if (lines.isEmpty()) {
                     if (showFeedback) {

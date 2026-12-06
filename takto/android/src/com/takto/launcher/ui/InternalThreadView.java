@@ -24,8 +24,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * InternalThreadView: Center page personal stream with multi-day history navigation,
@@ -55,6 +59,7 @@ public class InternalThreadView extends ScrollView {
     private TextView dateLabel;
     private TextView nextDayBtn;
     private EditText searchInput;
+    private LinearLayout recentTagsRow;
     private TextView chipAll;
     private TextView chipNotes;
     private TextView chipTasks;
@@ -70,14 +75,11 @@ public class InternalThreadView extends ScrollView {
     }
 
     private GradientDrawable createCardDrawable(String bgColor, String borderColor) {
-        return UiUtils.flatCard(getContext(), UiUtils.COLOR_SURFACE, 12);
+        return Theme.card(getContext());
     }
 
     private GradientDrawable createChipDrawable(boolean active) {
-        return UiUtils.flatCard(
-                getContext(),
-                active ? UiUtils.COLOR_YELLOW : UiUtils.COLOR_PILL,
-                16);
+        return Theme.pill(getContext(), active);
     }
 
     private void init() {
@@ -165,6 +167,13 @@ public class InternalThreadView extends ScrollView {
         });
         root.addView(searchInput, searchLp);
 
+        // Recent #tags row (Ratio "Recent" equivalent)
+        recentTagsRow = new LinearLayout(ctx);
+        recentTagsRow.setOrientation(LinearLayout.HORIZONTAL);
+        recentTagsRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+        recentTagsRow.setVisibility(View.GONE);
+        root.addView(recentTagsRow);
+
         // Filter Chips Row
         LinearLayout chipsRow = new LinearLayout(ctx);
         chipsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -195,9 +204,9 @@ public class InternalThreadView extends ScrollView {
         Context ctx = getContext();
         TextView tv = new TextView(ctx);
         tv.setText(label);
-        tv.setTextSize(10);
-        tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        tv.setPadding(UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 6));
+        tv.setTextSize(Theme.TEXT_XS);
+        tv.setTypeface(TaktoFont.bold(ctx));
+        tv.setPadding(UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 6));
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -218,16 +227,16 @@ public class InternalThreadView extends ScrollView {
 
     private void updateChipStyles() {
         chipAll.setBackground(createChipDrawable("ALL".equals(currentFilter)));
-        chipAll.setTextColor(Color.parseColor("ALL".equals(currentFilter) ? "#000000" : "#8892B0"));
+        chipAll.setTextColor("ALL".equals(currentFilter) ? Theme.BLACK : Theme.MUTED);
 
         chipNotes.setBackground(createChipDrawable("NOTES".equals(currentFilter)));
-        chipNotes.setTextColor(Color.parseColor("NOTES".equals(currentFilter) ? "#000000" : "#8892B0"));
+        chipNotes.setTextColor("NOTES".equals(currentFilter) ? Theme.BLACK : Theme.MUTED);
 
         chipTasks.setBackground(createChipDrawable("TASKS".equals(currentFilter)));
-        chipTasks.setTextColor(Color.parseColor("TASKS".equals(currentFilter) ? "#000000" : "#8892B0"));
+        chipTasks.setTextColor("TASKS".equals(currentFilter) ? Theme.BLACK : Theme.MUTED);
 
         chipExpenses.setBackground(createChipDrawable("EXPENSES".equals(currentFilter)));
-        chipExpenses.setTextColor(Color.parseColor("EXPENSES".equals(currentFilter) ? "#000000" : "#8892B0"));
+        chipExpenses.setTextColor("EXPENSES".equals(currentFilter) ? Theme.BLACK : Theme.MUTED);
     }
 
     private TextView createNavButton(String text) {
@@ -295,7 +304,50 @@ public class InternalThreadView extends ScrollView {
         });
     }
 
+    private void renderRecentTags() {
+        if (recentTagsRow == null) return;
+        Context ctx = getContext();
+        recentTagsRow.removeAllViews();
+        Set<String> tags = new LinkedHashSet<>();
+        Pattern p = Pattern.compile("#[A-Za-z0-9_\\-]+");
+        for (TaktoDbHelper.Entry e : cachedEntries) {
+            if (e.content == null) continue;
+            Matcher m = p.matcher(e.content);
+            while (m.find() && tags.size() < 6) {
+                tags.add(m.group());
+            }
+        }
+        if (tags.isEmpty()) {
+            recentTagsRow.setVisibility(View.GONE);
+            return;
+        }
+        recentTagsRow.setVisibility(View.VISIBLE);
+        for (final String tag : tags) {
+            TextView tv = new TextView(ctx);
+            tv.setText(tag);
+            tv.setTextSize(Theme.TEXT_XS);
+            tv.setTypeface(TaktoFont.medium(ctx));
+            tv.setTextColor(Theme.WHITE);
+            tv.setBackground(Theme.pill(ctx, false));
+            tv.setPadding(UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 4), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 4));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, UiUtils.dpToPx(ctx, 6), 0);
+            tv.setLayoutParams(lp);
+            UiUtils.attachPressAnimation(tv);
+            tv.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    searchInput.setText(tag);
+                    searchInput.setSelection(tag.length());
+                }
+            });
+            recentTagsRow.addView(tv);
+        }
+    }
+
     private void renderFilteredCards() {
+        renderRecentTags();
         streamContainer.removeAllViews();
         Context ctx = getContext();
 
@@ -335,30 +387,30 @@ public class InternalThreadView extends ScrollView {
             tagRow.setOrientation(LinearLayout.HORIZONTAL);
 
             TextView tagView = new TextView(ctx);
-            tagView.setTextSize(9);
-            tagView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            tagView.setTextSize(Theme.TEXT_XS);
+            tagView.setTypeface(TaktoFont.bold(ctx));
 
             if ("task".equalsIgnoreCase(entry.type)) {
-                tagView.setText(entry.isDone() ? "[TASK // DONE]" : "[TASK // TODO]");
-                tagView.setTextColor(entry.isDone() ? Color.parseColor("#8892B0") : Color.parseColor("#50FA7B"));
+                tagView.setText(entry.isDone() ? "DONE" : "TODO");
+                tagView.setTextColor(entry.isDone() ? Theme.MUTED : Theme.ACCENT);
             } else if ("expense".equalsIgnoreCase(entry.type)) {
-                tagView.setText("[EXPENSE // #expense]");
-                tagView.setTextColor(Color.parseColor("#BD93F9"));
+                tagView.setText("EXPENSE");
+                tagView.setTextColor(Theme.ACCENT);
             } else {
-                tagView.setText("[JOURNAL // STREAM]");
-                tagView.setTextColor(Color.parseColor("#FFC86B"));
+                tagView.setText("NOTE");
+                tagView.setTextColor(Theme.WHITE);
             }
-            tagRow.addView(tagView);
+            tagRow.addView(tagView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
             TextView timeView = new TextView(ctx);
             String formattedTime = Instant.ofEpochMilli(entry.timestamp)
                     .atZone(ZoneId.systemDefault())
                     .toLocalDateTime()
                     .format(!searchQuery.isEmpty() ? DATE_TIME_FMT : TIME_FMT);
-            timeView.setText("  " + formattedTime);
-            timeView.setTextSize(9);
+            timeView.setText(formattedTime);
+            timeView.setTextSize(Theme.TEXT_XS);
             timeView.setTypeface(Typeface.MONOSPACE);
-            timeView.setTextColor(Color.parseColor("#555555"));
+            timeView.setTextColor(Theme.MUTED);
             tagRow.addView(timeView);
 
             card.addView(tagRow);
@@ -366,9 +418,9 @@ public class InternalThreadView extends ScrollView {
             // Body text
             TextView bodyView = new TextView(ctx);
             bodyView.setText(entry.content);
-            bodyView.setTextSize(14);
+            bodyView.setTextSize(Theme.TEXT_MD);
             bodyView.setTypeface(TaktoFont.regular(ctx));
-            bodyView.setTextColor(entry.isDone() ? UiUtils.COLOR_MUTED : UiUtils.COLOR_WHITE);
+            bodyView.setTextColor(entry.isDone() ? Theme.MUTED : Theme.WHITE);
             bodyView.setPadding(0, UiUtils.dpToPx(ctx, 6), 0, 0);
             card.addView(bodyView);
 
