@@ -32,6 +32,7 @@ import com.takto.launcher.util.SafStorageManager;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
 import java.io.File;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -284,6 +285,11 @@ public class MainActivity extends Activity {
             @Override
             public void onEntryDeleted(final long entryId, final String type, final String content) {
                 handleEntryDelete(entryId, type, content);
+            }
+
+            @Override
+            public void onDateChanged(LocalDate newDate) {
+                syncFromLogseqAsync(LogseqSync.formatJournalFileName(newDate), false);
             }
         });
 
@@ -554,21 +560,25 @@ public class MainActivity extends Activity {
     }
 
     private void syncFromLogseqAsync(final boolean showFeedback) {
+        syncFromLogseqAsync(LogseqSync.getTodayJournalFileName(), showFeedback);
+    }
+
+    private void syncFromLogseqAsync(final String journalFileName, final boolean showFeedback) {
         AppExecutors.getInstance().diskIO().execute(new Runnable() {
             @Override
             public void run() {
                 final int pushed = retryPendingSyncs();
 
-                String todayFile = LogseqSync.getTodayJournalFileName();
+                String targetFileName = journalFileName != null ? journalFileName : LogseqSync.getTodayJournalFileName();
                 Uri treeUri = LogseqSync.getPersistedSafUri(MainActivity.this);
                 List<String> lines;
 
                 if (treeUri != null) {
-                    Uri docUri = SafStorageManager.findFile(getContentResolver(), treeUri, "journals", todayFile);
+                    Uri docUri = SafStorageManager.findFile(getContentResolver(), treeUri, "journals", targetFileName);
                     lines = SafStorageManager.readLines(getContentResolver(), docUri);
                 } else {
                     File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
-                    File targetFile = new File(journalsDir, todayFile);
+                    File targetFile = new File(journalsDir, targetFileName);
                     lines = LogseqSync.readLines(targetFile);
                 }
 
@@ -584,8 +594,8 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                List<LogseqSync.ParsedEntry> parsed = LogseqSync.parseJournalLines(todayFile, lines);
-                final int changes = dbHelper.reconcileFromLogseq(todayFile, parsed);
+                List<LogseqSync.ParsedEntry> parsed = LogseqSync.parseJournalLines(targetFileName, lines);
+                final int changes = dbHelper.reconcileFromLogseq(targetFileName, parsed);
                 if (changes > 0 || showFeedback) {
                     AppExecutors.getInstance().mainThread().execute(new Runnable() {
                         @Override

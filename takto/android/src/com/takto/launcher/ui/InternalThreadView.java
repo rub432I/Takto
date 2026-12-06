@@ -6,23 +6,29 @@ import android.content.DialogInterface;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.util.AppExecutors;
 import com.takto.launcher.util.UiUtils;
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * InternalThreadView: Center page personal stream with filter chips,
- * direct task status toggles, and deletion support.
+ * InternalThreadView: Center page personal stream with multi-day history navigation,
+ * full-text search, filter chips, direct task toggles, and edit/delete support.
  */
 public class InternalThreadView extends ScrollView {
 
@@ -30,14 +36,24 @@ public class InternalThreadView extends ScrollView {
         void onTaskToggled(long taskId, String content, boolean isDone);
         void onEntryEdited(long entryId, String type, String oldContent, String newContent);
         void onEntryDeleted(long entryId, String type, String content);
+        void onDateChanged(LocalDate newDate);
     }
 
-    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.US);
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US);
+    private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US);
+    private static final DateTimeFormatter HEADER_DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US);
+
     private LinearLayout streamContainer;
     private OnThreadActionListener actionListener;
     private String currentFilter = "ALL"; // ALL, NOTES, TASKS, EXPENSES
+    private LocalDate selectedDate = LocalDate.now();
+    private String searchQuery = "";
+    private TaktoDbHelper lastDb;
     private List<TaktoDbHelper.Entry> cachedEntries = new ArrayList<>();
 
+    private TextView dateLabel;
+    private TextView nextDayBtn;
+    private EditText searchInput;
     private TextView chipAll;
     private TextView chipNotes;
     private TextView chipTasks;
@@ -79,14 +95,80 @@ public class InternalThreadView extends ScrollView {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 90));
 
-        // Header
+        // Header & Multi-Day Date Navigator
+        LinearLayout headerRow = new LinearLayout(ctx);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+
         TextView header = new TextView(ctx);
-        header.setText("// INTERNAL THREAD // TODAY'S STREAM");
+        header.setText("// THREAD");
         header.setTextSize(10);
         header.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         header.setTextColor(Color.parseColor("#FFC86B"));
-        header.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 10));
-        root.addView(header);
+        headerRow.addView(header, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        TextView prevBtn = createNavButton("<");
+        prevBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setSelectedDate(selectedDate.minusDays(1));
+            }
+        });
+
+        dateLabel = new TextView(ctx);
+        dateLabel.setTextSize(10);
+        dateLabel.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        dateLabel.setTextColor(Color.WHITE);
+        dateLabel.setPadding(UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4));
+        dateLabel.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setSelectedDate(LocalDate.now());
+            }
+        });
+
+        nextDayBtn = createNavButton(">");
+        nextDayBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (selectedDate.isBefore(LocalDate.now())) {
+                    setSelectedDate(selectedDate.plusDays(1));
+                }
+            }
+        });
+
+        headerRow.addView(prevBtn);
+        headerRow.addView(dateLabel);
+        headerRow.addView(nextDayBtn);
+        root.addView(headerRow);
+        updateDateLabel();
+
+        // Full-text Search Input
+        searchInput = new EditText(ctx);
+        searchInput.setHint("Search all entries...");
+        searchInput.setHintTextColor(Color.parseColor("#4B5565"));
+        searchInput.setTextColor(Color.WHITE);
+        searchInput.setTextSize(12);
+        searchInput.setTypeface(Typeface.MONOSPACE);
+        searchInput.setSingleLine(true);
+        searchInput.setBackground(createCardDrawable("#0E1218", "#1E2630"));
+        searchInput.setPadding(UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 8));
+        LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        searchLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 10));
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override
+            public void afterTextChanged(Editable s) {
+                searchQuery = s.toString().trim();
+                if (lastDb != null) {
+                    refreshData(lastDb);
+                }
+            }
+        });
+        root.addView(searchInput, searchLp);
 
         // Filter Chips Row
         LinearLayout chipsRow = new LinearLayout(ctx);
@@ -151,11 +233,58 @@ public class InternalThreadView extends ScrollView {
         chipExpenses.setTextColor(Color.parseColor("EXPENSES".equals(currentFilter) ? "#000000" : "#8892B0"));
     }
 
+    private TextView createNavButton(String text) {
+        Context ctx = getContext();
+        TextView tv = new TextView(ctx);
+        tv.setText(text);
+        tv.setTextSize(11);
+        tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        tv.setTextColor(Color.parseColor("#FFC86B"));
+        tv.setBackground(createCardDrawable("#0E1218", "#1E2630"));
+        tv.setPadding(UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4));
+        return tv;
+    }
+
+    private void setSelectedDate(LocalDate date) {
+        selectedDate = date;
+        updateDateLabel();
+        if (lastDb != null) {
+            refreshData(lastDb);
+        }
+        if (actionListener != null) {
+            actionListener.onDateChanged(selectedDate);
+        }
+    }
+
+    private void updateDateLabel() {
+        if (dateLabel == null) return;
+        LocalDate today = LocalDate.now();
+        if (selectedDate.equals(today)) {
+            dateLabel.setText("TODAY");
+            dateLabel.setTextColor(Color.parseColor("#FFC86B"));
+            nextDayBtn.setTextColor(Color.parseColor("#333B48"));
+        } else {
+            dateLabel.setText(selectedDate.format(HEADER_DATE_FMT));
+            dateLabel.setTextColor(Color.WHITE);
+            nextDayBtn.setTextColor(Color.parseColor("#FFC86B"));
+        }
+    }
+
+    public LocalDate getSelectedDate() {
+        return selectedDate;
+    }
+
     public void refreshData(final TaktoDbHelper db) {
+        this.lastDb = db;
+        final LocalDate targetDate = selectedDate;
+        final String query = searchQuery;
+
         AppExecutors.getInstance().diskIO().execute(new Runnable() {
             @Override
             public void run() {
-                final List<TaktoDbHelper.Entry> entries = db.getTodayEntries();
+                final List<TaktoDbHelper.Entry> entries = !query.isEmpty()
+                        ? db.searchEntries(query)
+                        : db.getEntriesForDate(targetDate);
 
                 AppExecutors.getInstance().mainThread().execute(new Runnable() {
                     @Override
@@ -224,7 +353,11 @@ public class InternalThreadView extends ScrollView {
             tagRow.addView(tagView);
 
             TextView timeView = new TextView(ctx);
-            timeView.setText("  " + timeFormat.format(new Date(entry.timestamp)));
+            String formattedTime = Instant.ofEpochMilli(entry.timestamp)
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDateTime()
+                    .format(!searchQuery.isEmpty() ? DATE_TIME_FMT : TIME_FMT);
+            timeView.setText("  " + formattedTime);
             timeView.setTextSize(9);
             timeView.setTypeface(Typeface.MONOSPACE);
             timeView.setTextColor(Color.parseColor("#555555"));

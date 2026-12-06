@@ -65,6 +65,11 @@ public class LogseqSync {
         return LocalDate.now().format(FILE_DATE_FORMATTER) + ".md";
     }
 
+    public static String formatJournalFileName(LocalDate date) {
+        LocalDate target = date != null ? date : LocalDate.now();
+        return target.format(FILE_DATE_FORMATTER) + ".md";
+    }
+
     public static String formatJournalFileName(long timestamp) {
         LocalDate date = Instant.ofEpochMilli(timestamp > 0 ? timestamp : System.currentTimeMillis())
                 .atZone(ZoneId.systemDefault())

@@ -6,8 +6,9 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import com.takto.launcher.util.LogseqSync;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -290,24 +291,45 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
     }
 
     private long getStartOfDay() {
-        Calendar cal = Calendar.getInstance();
-        cal.set(Calendar.HOUR_OF_DAY, 0);
-        cal.set(Calendar.MINUTE, 0);
-        cal.set(Calendar.SECOND, 0);
-        cal.set(Calendar.MILLISECOND, 0);
-        return cal.getTimeInMillis();
+        return LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
     }
 
     public List<Entry> getTodayEntries() {
+        return getEntriesForDate(LocalDate.now());
+    }
+
+    public List<Entry> getEntriesForDate(LocalDate date) {
         List<Entry> list = new ArrayList<>();
-        long startOfDay = getStartOfDay();
+        LocalDate target = date != null ? date : LocalDate.now();
+        ZoneId zone = ZoneId.systemDefault();
+        long startMillis = target.atStartOfDay(zone).toInstant().toEpochMilli();
+        long endMillis = target.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
 
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.query(TABLE_ENTRIES, null,
-                COL_TIMESTAMP + " >= ?",
-                new String[]{String.valueOf(startOfDay)},
+                COL_TIMESTAMP + " >= ? AND " + COL_TIMESTAMP + " < ?",
+                new String[]{String.valueOf(startMillis), String.valueOf(endMillis)},
                 null, null, COL_TIMESTAMP + " DESC");
 
+        if (cursor != null) {
+            while (cursor.moveToNext()) {
+                list.add(cursorToEntry(cursor));
+            }
+            cursor.close();
+        }
+        return list;
+    }
+
+    public List<Entry> searchEntries(String query) {
+        List<Entry> list = new ArrayList<>();
+        if (query == null || query.trim().isEmpty()) {
+            return list;
+        }
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor cursor = db.query(TABLE_ENTRIES, null,
+                COL_CONTENT + " LIKE ?",
+                new String[]{"%" + query.trim() + "%"},
+                null, null, COL_TIMESTAMP + " DESC", "100");
         if (cursor != null) {
             while (cursor.moveToNext()) {
                 list.add(cursorToEntry(cursor));
