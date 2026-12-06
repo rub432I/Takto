@@ -6,15 +6,20 @@ import android.net.Uri;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
-import java.text.SimpleDateFormat;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -34,8 +39,8 @@ public class LogseqSync {
 
     private static final String PREFS_NAME = "takto_storage";
     private static final String KEY_SAF_URI = "saf_tree_uri";
-    private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("HH:mm", Locale.US);
-    private static final SimpleDateFormat FILE_DATE_FORMAT = new SimpleDateFormat("yyyy_MM_dd", Locale.US);
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm", Locale.US);
+    private static final DateTimeFormatter FILE_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy_MM_dd", Locale.US);
     private static final Pattern JOURNAL_TIME_PATTERN = Pattern.compile("^(\\d{2}):(\\d{2})\\s+(.*)$");
 
     public static class ParsedEntry {
@@ -57,7 +62,14 @@ public class LogseqSync {
     }
 
     public static String getTodayJournalFileName() {
-        return FILE_DATE_FORMAT.format(new Date()) + ".md";
+        return LocalDate.now().format(FILE_DATE_FORMATTER) + ".md";
+    }
+
+    public static String formatJournalFileName(long timestamp) {
+        LocalDate date = Instant.ofEpochMilli(timestamp > 0 ? timestamp : System.currentTimeMillis())
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate();
+        return date.format(FILE_DATE_FORMATTER) + ".md";
     }
 
     public static StorageStatus getStorageStatus(Context context) {
@@ -107,8 +119,10 @@ public class LogseqSync {
     }
 
     public static String formatLogseqBlock(String type, String content, String status, long timestamp, String logseqId) {
-        Date date = new Date(timestamp > 0 ? timestamp : System.currentTimeMillis());
-        String timeStr = TIME_FORMAT.format(date);
+        LocalTime time = Instant.ofEpochMilli(timestamp > 0 ? timestamp : System.currentTimeMillis())
+                .atZone(ZoneId.systemDefault())
+                .toLocalTime();
+        String timeStr = time.format(TIME_FORMATTER);
         String header;
 
         if ("task".equalsIgnoreCase(type)) {
@@ -147,8 +161,51 @@ public class LogseqSync {
         }
     }
 
+    public static boolean updateTaskStatusInLines(List<String> lines, String logseqId, String taskContent, boolean isDone) {
+        if (lines == null || lines.isEmpty()) {
+            return false;
+        }
+        String oldPrefix = isDone ? "- TODO " : "- DONE ";
+        String newPrefix = isDone ? "- DONE " : "- TODO ";
+
+        if (logseqId != null && !logseqId.trim().isEmpty()) {
+            String targetIdLine = "id:: " + logseqId.trim();
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i);
+                if (line != null && line.trim().equals(targetIdLine)) {
+                    for (int p = i - 1; p >= 0; p--) {
+                        String parentLine = lines.get(p);
+                        if (parentLine == null || parentLine.trim().isEmpty()) {
+                            break;
+                        }
+                        if (parentLine.trim().startsWith("- ")) {
+                            if (parentLine.trim().startsWith(oldPrefix)) {
+                                lines.set(p, parentLine.replaceFirst(PatternQuote(oldPrefix), newPrefix));
+                                return true;
+                            }
+                            return false;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        if (taskContent != null && !taskContent.trim().isEmpty()) {
+            String exactTarget = oldPrefix + taskContent.trim();
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i).trim();
+                if (line.equals(exactTarget)) {
+                    lines.set(i, lines.get(i).replaceFirst(PatternQuote(oldPrefix), newPrefix));
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public static boolean updateTaskStatusInFile(File journalFile, String logseqId, String taskContent, boolean isDone) {
-        if (!journalFile.exists()) {
+        if (journalFile == null || !journalFile.exists()) {
             return false;
         }
 
@@ -156,51 +213,9 @@ public class LogseqSync {
              FileChannel channel = raf.getChannel();
              FileLock lock = channel.lock()) {
 
-            List<String> lines = new ArrayList<>();
-            try (BufferedReader reader = new BufferedReader(new FileReader(journalFile))) {
-                String l;
-                while ((l = reader.readLine()) != null) {
-                    lines.add(l);
-                }
-            }
-
-            boolean modified = false;
-            String oldPrefix = isDone ? "- TODO " : "- DONE ";
-            String newPrefix = isDone ? "- DONE " : "- TODO ";
-
-            if (logseqId != null && !logseqId.trim().isEmpty()) {
-                String targetIdLine = "id:: " + logseqId.trim();
-                for (int i = 0; i < lines.size(); i++) {
-                    String line = lines.get(i);
-                    if (line.contains(targetIdLine) && i > 0) {
-                        String parentLine = lines.get(i - 1);
-                        if (parentLine.trim().startsWith(oldPrefix)) {
-                            lines.set(i - 1, parentLine.replaceFirst(PatternQuote(oldPrefix), newPrefix));
-                            modified = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (!modified && taskContent != null && !taskContent.trim().isEmpty()) {
-                String exactTarget = oldPrefix + taskContent.trim();
-                for (int i = 0; i < lines.size(); i++) {
-                    String line = lines.get(i).trim();
-                    if (line.equals(exactTarget)) {
-                        lines.set(i, lines.get(i).replaceFirst(PatternQuote(oldPrefix), newPrefix));
-                        modified = true;
-                        break;
-                    }
-                }
-            }
-
-            if (modified) {
-                raf.setLength(0);
-                for (String line : lines) {
-                    raf.write((line + "\n").getBytes("UTF-8"));
-                }
-                return true;
+            List<String> lines = readLinesFromOpenFile(journalFile);
+            if (updateTaskStatusInLines(lines, logseqId, taskContent, isDone)) {
+                return atomicWriteLines(journalFile, lines);
             }
             return false;
         } catch (Exception e) {
@@ -209,8 +224,97 @@ public class LogseqSync {
         }
     }
 
+    public static boolean deleteEntryFromLines(List<String> lines, String logseqId, String content) {
+        if (lines == null || lines.isEmpty()) {
+            return false;
+        }
+
+        int removeStart = -1;
+        int removeEnd = -1;
+
+        if (logseqId != null && !logseqId.trim().isEmpty()) {
+            String targetIdLine = "id:: " + logseqId.trim();
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i);
+                if (line != null && line.trim().equals(targetIdLine)) {
+                    int parentIdx = i;
+                    for (int p = i - 1; p >= 0; p--) {
+                        String candidate = lines.get(p);
+                        if (candidate == null || candidate.trim().isEmpty()) {
+                            break;
+                        }
+                        if (candidate.trim().startsWith("- ")) {
+                            parentIdx = p;
+                            break;
+                        }
+                    }
+                    int endIdx = parentIdx + 1;
+                    while (endIdx < lines.size()) {
+                        String next = lines.get(endIdx);
+                        if (next == null || next.trim().isEmpty() || next.trim().startsWith("- ")) {
+                            break;
+                        }
+                        endIdx++;
+                    }
+                    removeStart = parentIdx;
+                    removeEnd = endIdx;
+                    break;
+                }
+            }
+        } else if (content != null && !content.trim().isEmpty()) {
+            String targetBody = content.trim();
+            for (int i = 0; i < lines.size(); i++) {
+                String current = lines.get(i);
+                if (current != null && matchesExactBlockBody(current, targetBody)) {
+                    int endIdx = i + 1;
+                    while (endIdx < lines.size()) {
+                        String next = lines.get(endIdx);
+                        if (next == null || next.trim().isEmpty() || next.trim().startsWith("- ")) {
+                            break;
+                        }
+                        endIdx++;
+                    }
+                    removeStart = i;
+                    removeEnd = endIdx;
+                    break;
+                }
+            }
+        }
+
+        if (removeStart >= 0 && removeEnd > removeStart) {
+            lines.subList(removeStart, removeEnd).clear();
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean matchesExactBlockBody(String line, String targetBody) {
+        String trimmed = line.trim();
+        if (!trimmed.startsWith("- ")) {
+            return false;
+        }
+        String body = trimmed.substring(2).trim();
+        if (body.equals(targetBody)) {
+            return true;
+        }
+        if (body.startsWith("TODO ")) {
+            return body.substring(5).trim().equals(targetBody);
+        }
+        if (body.startsWith("DONE ")) {
+            return body.substring(5).trim().equals(targetBody);
+        }
+        if (body.startsWith("#expense ")) {
+            return body.substring(9).trim().equals(targetBody);
+        }
+        Matcher m = JOURNAL_TIME_PATTERN.matcher(body);
+        if (m.matches()) {
+            return m.group(3).trim().equals(targetBody);
+        }
+        return false;
+    }
+
     public static boolean deleteEntryFromFile(File journalFile, String logseqId, String content) {
-        if (!journalFile.exists()) {
+        if (journalFile == null || !journalFile.exists()) {
             return false;
         }
 
@@ -218,48 +322,58 @@ public class LogseqSync {
              FileChannel channel = raf.getChannel();
              FileLock lock = channel.lock()) {
 
-            List<String> lines = new ArrayList<>();
-            try (BufferedReader reader = new BufferedReader(new FileReader(journalFile))) {
-                String l;
-                while ((l = reader.readLine()) != null) {
-                    lines.add(l);
-                }
-            }
-
-            List<String> remaining = new ArrayList<>();
-            boolean modified = false;
-
-            for (int i = 0; i < lines.size(); i++) {
-                String current = lines.get(i);
-                boolean matchesId = (logseqId != null && !logseqId.trim().isEmpty() &&
-                        i + 1 < lines.size() && lines.get(i + 1).contains("id:: " + logseqId.trim()));
-                boolean matchesExactContent = (content != null && !content.trim().isEmpty() &&
-                        current.contains(content.trim()));
-
-                if (matchesId) {
-                    modified = true;
-                    i++; // Skip the id:: child property line as well
-                    continue;
-                } else if (matchesExactContent) {
-                    modified = true;
-                    if (i + 1 < lines.size() && lines.get(i + 1).trim().startsWith("id::")) {
-                        i++; // Skip id property if attached
-                    }
-                    continue;
-                }
-                remaining.add(current);
-            }
-
-            if (modified) {
-                raf.setLength(0);
-                for (String line : remaining) {
-                    raf.write((line + "\n").getBytes("UTF-8"));
-                }
-                return true;
+            List<String> lines = readLinesFromOpenFile(journalFile);
+            if (deleteEntryFromLines(lines, logseqId, content)) {
+                return atomicWriteLines(journalFile, lines);
             }
             return false;
         } catch (Exception e) {
             System.err.println("LogseqSync: deleteEntryFromFile failed: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private static List<String> readLinesFromOpenFile(File journalFile) throws Exception {
+        List<String> lines = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(journalFile), "UTF-8"))) {
+            String l;
+            while ((l = reader.readLine()) != null) {
+                lines.add(l);
+            }
+        }
+        return lines;
+    }
+
+    private static boolean atomicWriteLines(File journalFile, List<String> lines) {
+        File parent = journalFile.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
+        }
+        File tempFile = new File(parent, journalFile.getName() + ".tmp");
+        try {
+            try (FileOutputStream fos = new FileOutputStream(tempFile)) {
+                for (String line : lines) {
+                    fos.write((line + "\n").getBytes("UTF-8"));
+                }
+                fos.flush();
+                fos.getFD().sync();
+            }
+            try {
+                Files.move(tempFile.toPath(), journalFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                return true;
+            } catch (Exception atomicEx) {
+                if (tempFile.renameTo(journalFile)) {
+                    return true;
+                }
+                Files.move(tempFile.toPath(), journalFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                return true;
+            }
+        } catch (Exception e) {
+            System.err.println("LogseqSync: atomicWriteLines failed: " + e.getMessage());
+            if (tempFile.exists()) {
+                tempFile.delete();
+            }
             return false;
         }
     }
@@ -293,8 +407,9 @@ public class LogseqSync {
             return entries;
         }
 
-        Calendar baseCal = parseJournalDate(fileName);
-        boolean isToday = isSameDay(baseCal, Calendar.getInstance());
+        LocalDate baseDate = parseJournalDate(fileName);
+        boolean isToday = baseDate.equals(LocalDate.now());
+        ZoneId zone = ZoneId.systemDefault();
 
         for (int i = 0; i < lines.size(); i++) {
             String raw = lines.get(i);
@@ -332,7 +447,9 @@ public class LogseqSync {
             String type;
             String status;
             String content;
-            long timestamp = isToday ? System.currentTimeMillis() : getNoonMillis(baseCal);
+            long timestamp = isToday
+                    ? System.currentTimeMillis()
+                    : baseDate.atTime(12, 0).atZone(zone).toInstant().toEpochMilli();
 
             if (body.startsWith("TODO ")) {
                 type = "task";
@@ -354,12 +471,7 @@ public class LogseqSync {
                     int hour = Integer.parseInt(m.group(1));
                     int minute = Integer.parseInt(m.group(2));
                     if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
-                        Calendar entryCal = (Calendar) baseCal.clone();
-                        entryCal.set(Calendar.HOUR_OF_DAY, hour);
-                        entryCal.set(Calendar.MINUTE, minute);
-                        entryCal.set(Calendar.SECOND, 0);
-                        entryCal.set(Calendar.MILLISECOND, 0);
-                        timestamp = entryCal.getTimeInMillis();
+                        timestamp = baseDate.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli();
                     }
                     content = m.group(3).trim();
                 } else {
@@ -374,35 +486,15 @@ public class LogseqSync {
         return entries;
     }
 
-    private static Calendar parseJournalDate(String fileName) {
-        Calendar cal = Calendar.getInstance();
+    private static LocalDate parseJournalDate(String fileName) {
         if (fileName != null && fileName.endsWith(".md")) {
             String datePart = fileName.substring(0, fileName.length() - 3);
             try {
-                SimpleDateFormat fmt = new SimpleDateFormat("yyyy_MM_dd", Locale.US);
-                fmt.setLenient(false);
-                Date parsed = fmt.parse(datePart);
-                if (parsed != null) {
-                    cal.setTime(parsed);
-                }
+                return LocalDate.parse(datePart, FILE_DATE_FORMATTER);
             } catch (Exception ignored) {
             }
         }
-        return cal;
-    }
-
-    private static boolean isSameDay(Calendar a, Calendar b) {
-        return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
-                a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR);
-    }
-
-    private static long getNoonMillis(Calendar baseCal) {
-        Calendar noon = (Calendar) baseCal.clone();
-        noon.set(Calendar.HOUR_OF_DAY, 12);
-        noon.set(Calendar.MINUTE, 0);
-        noon.set(Calendar.SECOND, 0);
-        noon.set(Calendar.MILLISECOND, 0);
-        return noon.getTimeInMillis();
+        return LocalDate.now();
     }
 
     public static boolean updateEntryContentInLines(
@@ -435,13 +527,14 @@ public class LogseqSync {
                     }
                 }
             }
+            return false;
         }
 
         if (oldContent != null && !oldContent.trim().isEmpty()) {
             String targetOld = oldContent.trim();
             for (int i = 0; i < lines.size(); i++) {
                 String line = lines.get(i);
-                if (line != null && line.trim().startsWith("- ") && line.contains(targetOld)) {
+                if (line != null && matchesExactBlockBody(line, targetOld)) {
                     lines.set(i, rebuildBlockHeader(line, type, cleanNew, status, timestamp));
                     return true;
                 }
@@ -467,8 +560,10 @@ public class LogseqSync {
         if (m.matches()) {
             return indent + "- " + m.group(1) + ":" + m.group(2) + " " + newContent;
         }
-        String timeStr = TIME_FORMAT.format(new Date(timestamp > 0 ? timestamp : System.currentTimeMillis()));
-        return indent + "- " + timeStr + " " + newContent;
+        LocalTime time = Instant.ofEpochMilli(timestamp > 0 ? timestamp : System.currentTimeMillis())
+                .atZone(ZoneId.systemDefault())
+                .toLocalTime();
+        return indent + "- " + time.format(TIME_FORMATTER) + " " + newContent;
     }
 
     public static boolean updateEntryContentInFile(
@@ -486,20 +581,9 @@ public class LogseqSync {
              FileChannel channel = raf.getChannel();
              FileLock lock = channel.lock()) {
 
-            List<String> lines = new ArrayList<>();
-            try (BufferedReader reader = new BufferedReader(new FileReader(journalFile))) {
-                String l;
-                while ((l = reader.readLine()) != null) {
-                    lines.add(l);
-                }
-            }
-
+            List<String> lines = readLinesFromOpenFile(journalFile);
             if (updateEntryContentInLines(lines, type, logseqId, oldContent, newContent, status, timestamp)) {
-                raf.setLength(0);
-                for (String line : lines) {
-                    raf.write((line + "\n").getBytes("UTF-8"));
-                }
-                return true;
+                return atomicWriteLines(journalFile, lines);
             }
             return false;
         } catch (Exception e) {

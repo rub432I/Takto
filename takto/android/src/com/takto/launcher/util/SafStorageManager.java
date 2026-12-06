@@ -109,57 +109,26 @@ public class SafStorageManager {
         return null;
     }
 
-    public static boolean appendBlock(ContentResolver cr, Uri docUri, String blockText) {
-        if (docUri == null || blockText == null) return false;
-        try (OutputStream os = cr.openOutputStream(docUri, "wa")) {
-            if (os == null) return false;
-            byte[] bytes = (blockText + "\n").getBytes("UTF-8");
-            os.write(bytes);
-            os.flush();
-            return true;
+    public static synchronized boolean appendBlock(ContentResolver cr, Uri docUri, String blockText) {
+        if (cr == null || docUri == null || blockText == null) return false;
+        try {
+            List<String> lines = readLines(cr, docUri);
+            for (String line : blockText.split("\n", -1)) {
+                lines.add(line);
+            }
+            return writeAllLines(cr, docUri, lines);
         } catch (Exception e) {
             System.err.println("SafStorageManager: appendBlock failed: " + e.getMessage());
             return false;
         }
     }
 
-    public static boolean updateTaskStatus(ContentResolver cr, Uri docUri, String logseqId, String taskContent, boolean isDone) {
-        if (docUri == null) return false;
+    public static synchronized boolean updateTaskStatus(ContentResolver cr, Uri docUri, String logseqId, String taskContent, boolean isDone) {
+        if (cr == null || docUri == null) return false;
         try {
             List<String> lines = readLines(cr, docUri);
             if (lines.isEmpty()) return false;
-
-            boolean modified = false;
-            String oldPrefix = isDone ? "- TODO " : "- DONE ";
-            String newPrefix = isDone ? "- DONE " : "- TODO ";
-
-            if (logseqId != null && !logseqId.trim().isEmpty()) {
-                String targetIdLine = "id:: " + logseqId.trim();
-                for (int i = 0; i < lines.size(); i++) {
-                    String line = lines.get(i);
-                    if (line.contains(targetIdLine) && i > 0) {
-                        String parentLine = lines.get(i - 1);
-                        if (parentLine.trim().startsWith(oldPrefix)) {
-                            lines.set(i - 1, parentLine.replaceFirst(java.util.regex.Pattern.quote(oldPrefix), newPrefix));
-                            modified = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (!modified && taskContent != null && !taskContent.trim().isEmpty()) {
-                String exactTarget = oldPrefix + taskContent.trim();
-                for (int i = 0; i < lines.size(); i++) {
-                    if (lines.get(i).trim().equals(exactTarget)) {
-                        lines.set(i, lines.get(i).replaceFirst(java.util.regex.Pattern.quote(oldPrefix), newPrefix));
-                        modified = true;
-                        break;
-                    }
-                }
-            }
-
-            if (modified) {
+            if (LogseqSync.updateTaskStatusInLines(lines, logseqId, taskContent, isDone)) {
                 return writeAllLines(cr, docUri, lines);
             }
             return false;
@@ -169,7 +138,7 @@ public class SafStorageManager {
         }
     }
 
-    public static boolean updateEntryContent(
+    public static synchronized boolean updateEntryContent(
             ContentResolver cr,
             Uri docUri,
             String type,
@@ -192,38 +161,13 @@ public class SafStorageManager {
         }
     }
 
-    public static boolean deleteEntry(ContentResolver cr, Uri docUri, String logseqId, String content) {
-        if (docUri == null) return false;
+    public static synchronized boolean deleteEntry(ContentResolver cr, Uri docUri, String logseqId, String content) {
+        if (cr == null || docUri == null) return false;
         try {
             List<String> lines = readLines(cr, docUri);
             if (lines.isEmpty()) return false;
-
-            List<String> remaining = new ArrayList<>();
-            boolean modified = false;
-
-            for (int i = 0; i < lines.size(); i++) {
-                String current = lines.get(i);
-                boolean matchesId = (logseqId != null && !logseqId.trim().isEmpty() &&
-                        i + 1 < lines.size() && lines.get(i + 1).contains("id:: " + logseqId.trim()));
-                boolean matchesExact = (content != null && !content.trim().isEmpty() &&
-                        current.contains(content.trim()));
-
-                if (matchesId) {
-                    modified = true;
-                    i++; // skip id:: child property
-                    continue;
-                } else if (matchesExact) {
-                    modified = true;
-                    if (i + 1 < lines.size() && lines.get(i + 1).trim().startsWith("id::")) {
-                        i++;
-                    }
-                    continue;
-                }
-                remaining.add(current);
-            }
-
-            if (modified) {
-                return writeAllLines(cr, docUri, remaining);
+            if (LogseqSync.deleteEntryFromLines(lines, logseqId, content)) {
+                return writeAllLines(cr, docUri, lines);
             }
             return false;
         } catch (Exception e) {

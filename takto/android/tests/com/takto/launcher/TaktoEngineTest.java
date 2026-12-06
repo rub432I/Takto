@@ -30,6 +30,7 @@ public class TaktoEngineTest {
         testMultiDayAndSubstringDisambiguation();
         testJournalParsingAndReadLines();
         testEntryContentEditing();
+        testIdOnlyDeleteAndExactBodyFallback();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -304,6 +305,43 @@ public class TaktoEngineTest {
             tmpJournal.delete();
         } catch (Exception e) {
             throw new RuntimeException("Entry content editing test failed", e);
+        }
+    }
+
+    private static void testIdOnlyDeleteAndExactBodyFallback() {
+        try {
+            File tmp = File.createTempFile("2026_12_06_del", ".md");
+            long ts = 1796515200000L;
+            LogseqSync.appendEntryToFile(tmp, "task", "buy milk", "todo", ts, "uuid-milk-1");
+            LogseqSync.appendEntryToFile(tmp, "task", "buy milk and eggs", "todo", ts, "uuid-milk-2");
+            LogseqSync.appendEntryToFile(tmp, "journal", "buy milk", "logged", ts, null);
+
+            // Note without id:: should not emit id:: clutter
+            String noteBlock = LogseqSync.formatLogseqBlock("journal", "clean note", "logged", ts, null);
+            assertFalse(noteBlock.contains("id::"), "Format: no id:: when logseqId is null");
+
+            // Delete task 1 by ID -> must NOT delete task 2 or journal note containing "buy milk"
+            boolean deletedById = LogseqSync.deleteEntryFromFile(tmp, "uuid-milk-1", "buy milk");
+            assertTrue(deletedById, "IdDelete: deleted uuid-milk-1");
+
+            List<LogseqSync.ParsedEntry> afterIdDelete = LogseqSync.parseJournalLines(
+                    "2026_12_06.md", LogseqSync.readLines(tmp));
+            assertEquals("2", String.valueOf(afterIdDelete.size()), "IdDelete: 2 entries remain");
+            assertEquals("buy milk and eggs", afterIdDelete.get(0).content, "IdDelete: 'buy milk and eggs' preserved");
+            assertEquals("buy milk", afterIdDelete.get(1).content, "IdDelete: journal 'buy milk' preserved");
+
+            // Legacy delete (null id) -> must match exact body ("buy milk"), NOT "buy milk and eggs"
+            boolean deletedLegacy = LogseqSync.deleteEntryFromFile(tmp, null, "buy milk");
+            assertTrue(deletedLegacy, "LegacyDelete: deleted exact body 'buy milk'");
+
+            List<LogseqSync.ParsedEntry> afterLegacyDelete = LogseqSync.parseJournalLines(
+                    "2026_12_06.md", LogseqSync.readLines(tmp));
+            assertEquals("1", String.valueOf(afterLegacyDelete.size()), "LegacyDelete: 1 entry remains");
+            assertEquals("buy milk and eggs", afterLegacyDelete.get(0).content, "LegacyDelete: 'buy milk and eggs' preserved");
+
+            tmp.delete();
+        } catch (Exception e) {
+            throw new RuntimeException("ID-only delete test failed", e);
         }
     }
 

@@ -6,12 +6,9 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import com.takto.launcher.util.LogseqSync;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,7 +20,7 @@ import java.util.regex.Pattern;
 public class TaktoDbHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "takto.db";
-    private static final int DATABASE_VERSION = 3;
+    private static final int DATABASE_VERSION = 4;
 
     public static final String TABLE_ENTRIES = "entries";
     public static final String COL_ID = "id";
@@ -33,10 +30,10 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
     public static final String COL_STATUS = "status";               // todo, done, logged
     public static final String COL_NUMERIC_VALUE = "numeric_value"; // parsed expense amount
     public static final String COL_LOGSEQ_FILE = "logseq_file";     // journal file name (e.g. 2026_11_23.md)
-    public static final String COL_LOGSEQ_ID = "logseq_id";         // stable Logseq block UUID
+    public static final String COL_LOGSEQ_ID = "logseq_id";         // stable Logseq block UUID (tasks)
+    public static final String COL_SYNCED = "synced";               // 1 = written to Logseq, 0 = pending retry
 
     private static final Pattern EXPENSE_PATTERN = Pattern.compile("[-+]?\\s*[$€£¥]?\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?|[0-9]+(?:\\.[0-9]+)?)");
-    private static final SimpleDateFormat FILE_DATE_FORMAT = new SimpleDateFormat("yyyy_MM_dd", Locale.US);
 
     public static class Entry {
         public long id;
@@ -98,7 +95,8 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
                 COL_STATUS + " TEXT NOT NULL, " +
                 COL_NUMERIC_VALUE + " REAL DEFAULT 0, " +
                 COL_LOGSEQ_FILE + " TEXT, " +
-                COL_LOGSEQ_ID + " TEXT" +
+                COL_LOGSEQ_ID + " TEXT, " +
+                COL_SYNCED + " INTEGER DEFAULT 1" +
                 ");";
         db.execSQL(createSql);
         createIndexes(db);
@@ -108,6 +106,7 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_timestamp ON " + TABLE_ENTRIES + " (" + COL_TIMESTAMP + ");");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_type_status ON " + TABLE_ENTRIES + " (" + COL_TYPE + ", " + COL_STATUS + ");");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_logseq_id ON " + TABLE_ENTRIES + " (" + COL_LOGSEQ_ID + ");");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_synced ON " + TABLE_ENTRIES + " (" + COL_SYNCED + ");");
     }
 
     @Override
@@ -121,6 +120,44 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE " + TABLE_ENTRIES + " ADD COLUMN " + COL_LOGSEQ_FILE + " TEXT;");
             db.execSQL("ALTER TABLE " + TABLE_ENTRIES + " ADD COLUMN " + COL_LOGSEQ_ID + " TEXT;");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_logseq_id ON " + TABLE_ENTRIES + " (" + COL_LOGSEQ_ID + ");");
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE " + TABLE_ENTRIES + " ADD COLUMN " + COL_SYNCED + " INTEGER DEFAULT 1;");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_synced ON " + TABLE_ENTRIES + " (" + COL_SYNCED + ");");
+            populateLegacyValues(db);
+        }
+    }
+
+    private void populateLegacyValues(SQLiteDatabase db) {
+        Cursor c = db.query(TABLE_ENTRIES,
+                new String[]{COL_ID, COL_TYPE, COL_CONTENT, COL_TIMESTAMP, COL_NUMERIC_VALUE, COL_LOGSEQ_FILE},
+                null, null, null, null, null);
+        if (c == null) return;
+        try {
+            while (c.moveToNext()) {
+                long id = c.getLong(0);
+                String type = c.getString(1);
+                String content = c.getString(2);
+                long timestamp = c.getLong(3);
+                double numVal = c.isNull(4) ? 0.0 : c.getDouble(4);
+                String logseqFile = c.getString(5);
+
+                ContentValues cv = new ContentValues();
+                if ("expense".equalsIgnoreCase(type) && numVal == 0.0) {
+                    double parsed = parseExpenseAmount(content);
+                    if (parsed != 0.0) {
+                        cv.put(COL_NUMERIC_VALUE, parsed);
+                    }
+                }
+                if (logseqFile == null || logseqFile.trim().isEmpty()) {
+                    cv.put(COL_LOGSEQ_FILE, LogseqSync.formatJournalFileName(timestamp));
+                }
+                if (cv.size() > 0) {
+                    db.update(TABLE_ENTRIES, cv, COL_ID + " = ?", new String[]{String.valueOf(id)});
+                }
+            }
+        } finally {
+            c.close();
         }
     }
 
@@ -146,8 +183,8 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
 
     public Entry insertEntry(String type, String content, String status) {
         long timestamp = System.currentTimeMillis();
-        String logseqFile = FILE_DATE_FORMAT.format(new Date(timestamp)) + ".md";
-        String logseqId = UUID.randomUUID().toString();
+        String logseqFile = LogseqSync.formatJournalFileName(timestamp);
+        String logseqId = "task".equalsIgnoreCase(type) ? UUID.randomUUID().toString() : null;
         double numVal = 0.0;
         if ("expense".equalsIgnoreCase(type)) {
             numVal = parseExpenseAmount(content);
@@ -162,9 +199,31 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
         cv.put(COL_NUMERIC_VALUE, numVal);
         cv.put(COL_LOGSEQ_FILE, logseqFile);
         cv.put(COL_LOGSEQ_ID, logseqId);
+        cv.put(COL_SYNCED, 0);
 
         long id = db.insert(TABLE_ENTRIES, null, cv);
         return new Entry(id, type, content, timestamp, status, numVal, logseqFile, logseqId);
+    }
+
+    public void markEntrySynced(long id) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put(COL_SYNCED, 1);
+        db.update(TABLE_ENTRIES, cv, COL_ID + " = ?", new String[]{String.valueOf(id)});
+    }
+
+    public List<Entry> getPendingSyncEntries() {
+        List<Entry> list = new ArrayList<>();
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor cursor = db.query(TABLE_ENTRIES, null,
+                COL_SYNCED + " = 0", null, null, null, COL_TIMESTAMP + " ASC");
+        if (cursor != null) {
+            while (cursor.moveToNext()) {
+                list.add(cursorToEntry(cursor));
+            }
+            cursor.close();
+        }
+        return list;
     }
 
     public void toggleTaskStatus(long id, boolean isDone) {
@@ -353,6 +412,7 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
                     cv.put(COL_NUMERIC_VALUE, numVal);
                     cv.put(COL_LOGSEQ_FILE, fileName);
                     cv.put(COL_LOGSEQ_ID, pe.logseqId);
+                    cv.put(COL_SYNCED, 1);
                     db.insert(TABLE_ENTRIES, null, cv);
                     changes++;
                 }

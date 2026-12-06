@@ -302,21 +302,9 @@ public class MainActivity extends Activity {
                     public void run() {
                         String status = "task".equalsIgnoreCase(type) ? "todo" : "logged";
                         TaktoDbHelper.Entry entry = dbHelper.insertEntry(type, content, status);
-
-                        boolean fileOk = false;
-                        Uri treeUri = LogseqSync.getPersistedSafUri(MainActivity.this);
-
-                        if (treeUri != null) {
-                            Uri docUri = SafStorageManager.findOrCreateFile(
-                                    getContentResolver(), treeUri, "journals", entry.logseqFile);
-                            String block = LogseqSync.formatLogseqBlock(
-                                    type, content, status, entry.timestamp, entry.logseqId);
-                            fileOk = SafStorageManager.appendBlock(getContentResolver(), docUri, block);
-                        } else {
-                            File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
-                            File targetFile = new File(journalsDir, entry.logseqFile);
-                            fileOk = LogseqSync.appendEntryToFile(
-                                    targetFile, type, content, status, entry.timestamp, entry.logseqId);
+                        boolean fileOk = appendEntryToStorage(entry);
+                        if (fileOk) {
+                            dbHelper.markEntrySynced(entry.id);
                         }
 
                         final boolean success = fileOk;
@@ -530,10 +518,43 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private boolean appendEntryToStorage(TaktoDbHelper.Entry entry) {
+        if (entry == null || entry.logseqFile == null) {
+            return false;
+        }
+        Uri treeUri = LogseqSync.getPersistedSafUri(this);
+        if (treeUri != null) {
+            Uri docUri = SafStorageManager.findOrCreateFile(
+                    getContentResolver(), treeUri, "journals", entry.logseqFile);
+            String block = LogseqSync.formatLogseqBlock(
+                    entry.type, entry.content, entry.status, entry.timestamp, entry.logseqId);
+            return SafStorageManager.appendBlock(getContentResolver(), docUri, block);
+        } else {
+            File journalsDir = LogseqSync.getJournalsDirectory(this);
+            File targetFile = new File(journalsDir, entry.logseqFile);
+            return LogseqSync.appendEntryToFile(
+                    targetFile, entry.type, entry.content, entry.status, entry.timestamp, entry.logseqId);
+        }
+    }
+
+    private int retryPendingSyncs() {
+        List<TaktoDbHelper.Entry> pending = dbHelper.getPendingSyncEntries();
+        int retried = 0;
+        for (TaktoDbHelper.Entry entry : pending) {
+            if (appendEntryToStorage(entry)) {
+                dbHelper.markEntrySynced(entry.id);
+                retried++;
+            }
+        }
+        return retried;
+    }
+
     private void syncFromLogseqAsync(final boolean showFeedback) {
         AppExecutors.getInstance().diskIO().execute(new Runnable() {
             @Override
             public void run() {
+                final int pushed = retryPendingSyncs();
+
                 String todayFile = LogseqSync.getTodayJournalFileName();
                 Uri treeUri = LogseqSync.getPersistedSafUri(MainActivity.this);
                 List<String> lines;
@@ -569,9 +590,12 @@ public class MainActivity extends Activity {
                                 refreshAllViews();
                             }
                             if (showFeedback) {
-                                String msg = changes > 0
-                                        ? "Synced " + changes + " change(s) from Logseq"
-                                        : "Logseq journal already up to date";
+                                String msg;
+                                if (pushed > 0 || changes > 0) {
+                                    msg = "Synced (" + pushed + " pushed, " + changes + " pulled)";
+                                } else {
+                                    msg = "Logseq journal already up to date";
+                                }
                                 Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
                             }
                         }
