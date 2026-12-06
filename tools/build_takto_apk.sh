@@ -32,6 +32,7 @@ aapt2 compile --dir "$ANDROID_DIR/res" -o "$BUILD_DIR/res_compiled/res.zip"
 echo "[2/6] Linking resources & generating R.java..."
 aapt2 link -I "$ANDROID_JAR" \
     --manifest "$ANDROID_DIR/AndroidManifest.xml" \
+    -A "$ANDROID_DIR/assets" \
     --java "$BUILD_DIR/gen" \
     -o "$BUILD_DIR/unaligned.apk" \
     "$BUILD_DIR/res_compiled/res.zip"

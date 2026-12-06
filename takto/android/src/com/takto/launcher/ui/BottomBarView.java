@@ -14,6 +14,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.takto.launcher.util.MathEvaluator;
+import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.UiUtils;
 
 /**
@@ -26,6 +27,7 @@ public class BottomBarView extends LinearLayout {
         void onCaptureEntry(String type, String content);
         void onFilterApps(String query);
         void onLaunchTopMatch();
+        void onOpenSettings();
     }
 
     private TextView modeIndicator;
@@ -44,48 +46,49 @@ public class BottomBarView extends LinearLayout {
     }
 
     private GradientDrawable createBarDrawable() {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor("#0E1218"));
-        gd.setStroke(UiUtils.dpToPx(getContext(), 1), Color.parseColor("#2B3545"));
-        gd.setCornerRadius(UiUtils.dpToPx(getContext(), 8));
-        return gd;
+        return UiUtils.flatCard(getContext(), UiUtils.COLOR_PILL, 24);
     }
 
-    private GradientDrawable createButtonDrawable() {
+    private GradientDrawable createButtonDrawable(boolean active) {
         GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor("#FFC86B"));
-        gd.setCornerRadius(UiUtils.dpToPx(getContext(), 6));
+        gd.setShape(GradientDrawable.OVAL);
+        gd.setColor(active ? UiUtils.COLOR_YELLOW : UiUtils.COLOR_WHITE);
         return gd;
     }
 
     private void init() {
         Context ctx = getContext();
         setOrientation(VERTICAL);
-        setBackgroundColor(Color.parseColor("#000000"));
-        setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 12));
+        GradientDrawable fadeBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.TRANSPARENT, Color.parseColor("#E6000000"), Color.BLACK});
+        setBackground(fadeBg);
+        setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14));
 
-        // 1. Mode indicator
+        // 1. Contextual mode indicator (hidden when idle to match Ratio)
         modeIndicator = new TextView(ctx);
-        modeIndicator.setText("TAKTO // CAPTURE [ j / t / $ / CALC / APPS ]");
-        modeIndicator.setTextSize(9);
-        modeIndicator.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        modeIndicator.setTextColor(Color.parseColor("#DF9E38"));
-        modeIndicator.setPadding(UiUtils.dpToPx(ctx, 4), 0, UiUtils.dpToPx(ctx, 4), UiUtils.dpToPx(ctx, 4));
+        modeIndicator.setText("");
+        modeIndicator.setTextSize(10);
+        modeIndicator.setTypeface(TaktoFont.bold(ctx));
+        modeIndicator.setTextColor(UiUtils.COLOR_YELLOW);
+        modeIndicator.setGravity(Gravity.END);
+        modeIndicator.setPadding(UiUtils.dpToPx(ctx, 8), 0, UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4));
+        modeIndicator.setVisibility(View.GONE);
         addView(modeIndicator);
 
-        // 2. Input container
+        // 2. Ratio-style rounded pill search/capture bar
         LinearLayout inputRow = new LinearLayout(ctx);
         inputRow.setOrientation(HORIZONTAL);
         inputRow.setGravity(Gravity.CENTER_VERTICAL);
         inputRow.setBackground(createBarDrawable());
-        inputRow.setPadding(UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 4), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4));
+        inputRow.setPadding(UiUtils.dpToPx(ctx, 18), UiUtils.dpToPx(ctx, 7), UiUtils.dpToPx(ctx, 7), UiUtils.dpToPx(ctx, 7));
 
         searchInput = new EditText(ctx);
-        searchInput.setHint("j note, t task, $ exp, math, or app...");
-        searchInput.setHintTextColor(Color.parseColor("#555555"));
-        searchInput.setTextColor(Color.WHITE);
-        searchInput.setTextSize(13);
-        searchInput.setTypeface(Typeface.MONOSPACE);
+        searchInput.setHint("Tap to search, j / t / $ / math");
+        searchInput.setHintTextColor(UiUtils.COLOR_MUTED);
+        searchInput.setTextColor(UiUtils.COLOR_WHITE);
+        searchInput.setTextSize(14);
+        searchInput.setTypeface(TaktoFont.regular(ctx));
         searchInput.setBackground(null);
         searchInput.setSingleLine(true);
         searchInput.setImeOptions(EditorInfo.IME_ACTION_GO);
@@ -93,16 +96,17 @@ public class BottomBarView extends LinearLayout {
         LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.0f);
         inputRow.addView(searchInput, inputParams);
 
-        // 3. Action button
+        // 3. Circular Ratio button (opens Settings when idle)
         actionButton = new TextView(ctx);
-        actionButton.setText("EXEC");
-        actionButton.setTextSize(10);
-        actionButton.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        actionButton.setText("⊙");
+        actionButton.setTextSize(15);
+        actionButton.setTypeface(TaktoFont.bold(ctx));
         actionButton.setTextColor(Color.BLACK);
         actionButton.setGravity(Gravity.CENTER);
-        actionButton.setPadding(UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 8));
-        actionButton.setBackground(createButtonDrawable());
-        inputRow.addView(actionButton);
+        int btnSize = UiUtils.dpToPx(ctx, 34);
+        actionButton.setBackground(createButtonDrawable(false));
+        UiUtils.attachPressAnimation(actionButton);
+        inputRow.addView(actionButton, new LinearLayout.LayoutParams(btnSize, btnSize));
 
         addView(inputRow);
         setupEvents();
@@ -147,46 +151,54 @@ public class BottomBarView extends LinearLayout {
         currentMathResult = null;
 
         if (trimmed.isEmpty()) {
-            modeIndicator.setText("TAKTO // CAPTURE [ j / t / $ / CALC / APPS ]");
-            modeIndicator.setTextColor(Color.parseColor("#DF9E38"));
-            actionButton.setText("EXEC");
+            modeIndicator.setText("");
+            modeIndicator.setVisibility(View.GONE);
+            actionButton.setText("⊙");
+            actionButton.setBackground(createButtonDrawable(false));
             if (listener != null) listener.onFilterApps("");
             return;
         }
+        modeIndicator.setVisibility(View.VISIBLE);
 
         // Check trimmed prefixes
         if (trimmed.startsWith("j ") || trimmed.startsWith("j\t") || trimmed.equals("j")) {
-            modeIndicator.setText("LOGSEQ // JOURNAL STREAM [APPEND]");
-            modeIndicator.setTextColor(Color.parseColor("#FFC86B"));
-            actionButton.setText("LOG");
+            modeIndicator.setText("JOURNAL");
+            modeIndicator.setTextColor(UiUtils.COLOR_YELLOW);
+            actionButton.setText("+");
+            actionButton.setBackground(createButtonDrawable(true));
             if (listener != null) listener.onFilterApps("");
         } else if (trimmed.startsWith("t ") || trimmed.startsWith("t\t") || trimmed.equals("t")) {
-            modeIndicator.setText("LOGSEQ // TASK STREAM [- TODO]");
-            modeIndicator.setTextColor(Color.parseColor("#50FA7B"));
-            actionButton.setText("TASK");
+            modeIndicator.setText("TASK");
+            modeIndicator.setTextColor(UiUtils.COLOR_YELLOW);
+            actionButton.setText("✓");
+            actionButton.setBackground(createButtonDrawable(true));
             if (listener != null) listener.onFilterApps("");
         } else if (trimmed.startsWith("$ ") || trimmed.startsWith("$\t") || trimmed.equals("$")) {
-            modeIndicator.setText("LOGSEQ // EXPENSE STREAM [- #expense]");
-            modeIndicator.setTextColor(Color.parseColor("#BD93F9"));
-            actionButton.setText("EXP");
+            modeIndicator.setText("EXPENSE");
+            modeIndicator.setTextColor(UiUtils.COLOR_YELLOW);
+            actionButton.setText("$");
+            actionButton.setBackground(createButtonDrawable(true));
             if (listener != null) listener.onFilterApps("");
         } else if (MathEvaluator.isPotentialMath(trimmed)) {
             String mathRes = MathEvaluator.evaluate(trimmed);
             if (mathRes != null) {
                 currentMathResult = mathRes;
-                modeIndicator.setText("CALC // RESULT: = " + mathRes);
-                modeIndicator.setTextColor(Color.parseColor("#50FA7B"));
+                modeIndicator.setText("= " + mathRes);
+                modeIndicator.setTextColor(UiUtils.COLOR_YELLOW);
                 actionButton.setText("=");
+                actionButton.setBackground(createButtonDrawable(true));
             } else {
-                modeIndicator.setText("CALC // EVALUATING...");
-                modeIndicator.setTextColor(Color.parseColor("#FFC86B"));
-                actionButton.setText("CALC");
+                modeIndicator.setText("CALC");
+                modeIndicator.setTextColor(UiUtils.COLOR_MUTED);
+                actionButton.setText("=");
+                actionButton.setBackground(createButtonDrawable(false));
             }
             if (listener != null) listener.onFilterApps("");
         } else {
-            modeIndicator.setText("APPLICATION // FILTER: " + trimmed);
-            modeIndicator.setTextColor(Color.parseColor("#8892B0"));
-            actionButton.setText("LAUNCH");
+            modeIndicator.setText("APPS · " + trimmed);
+            modeIndicator.setTextColor(UiUtils.COLOR_MUTED);
+            actionButton.setText("→");
+            actionButton.setBackground(createButtonDrawable(true));
             if (listener != null) listener.onFilterApps(trimmed);
         }
     }
@@ -194,7 +206,12 @@ public class BottomBarView extends LinearLayout {
     private void triggerAction() {
         String raw = searchInput.getText().toString();
         String trimmed = raw.trim();
-        if (trimmed.isEmpty()) return;
+        if (trimmed.isEmpty()) {
+            if (listener != null) {
+                listener.onOpenSettings();
+            }
+            return;
+        }
 
         if (trimmed.startsWith("j ") || trimmed.startsWith("j\t")) {
             String content = trimmed.substring(2).trim();

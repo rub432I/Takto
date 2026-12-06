@@ -30,6 +30,7 @@ public class TaktoPrefs {
     private static final String PREFS_NAME = "takto_prefs";
     private static final String KEY_CLOCK_MODE = "clock_mode";
     private static final String KEY_PINNED_APPS = "pinned_apps";
+    private static final String KEY_MONOCHROME_ICONS = "monochrome_icons";
     private static final int MAX_PINNED_APPS = 6;
 
     public static String getClockMode(Context context) {
@@ -144,5 +145,15 @@ public class TaktoPrefs {
         }
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit().putString(KEY_PINNED_APPS, arr.toString()).apply();
+    }
+
+    public static boolean isMonochromeIcons(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_MONOCHROME_ICONS, true);
+    }
+
+    public static void setMonochromeIcons(Context context, boolean enabled) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_MONOCHROME_ICONS, enabled).apply();
     }
 }

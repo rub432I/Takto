@@ -17,6 +17,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.util.AppExecutors;
+import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.UiUtils;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -69,21 +70,14 @@ public class InternalThreadView extends ScrollView {
     }
 
     private GradientDrawable createCardDrawable(String bgColor, String borderColor) {
-        Context ctx = getContext();
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor(bgColor));
-        gd.setStroke(UiUtils.dpToPx(ctx, 1), Color.parseColor(borderColor));
-        gd.setCornerRadius(UiUtils.dpToPx(ctx, 6));
-        return gd;
+        return UiUtils.flatCard(getContext(), UiUtils.COLOR_SURFACE, 12);
     }
 
     private GradientDrawable createChipDrawable(boolean active) {
-        Context ctx = getContext();
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor(active ? "#FFC86B" : "#0E1218"));
-        gd.setStroke(UiUtils.dpToPx(ctx, 1), Color.parseColor(active ? "#FFC86B" : "#1E2630"));
-        gd.setCornerRadius(UiUtils.dpToPx(ctx, 4));
-        return gd;
+        return UiUtils.flatCard(
+                getContext(),
+                active ? UiUtils.COLOR_YELLOW : UiUtils.COLOR_PILL,
+                16);
     }
 
     private void init() {
@@ -93,19 +87,20 @@ public class InternalThreadView extends ScrollView {
 
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 90));
+        root.setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 36), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 96));
+        UiUtils.enableSmoothLayout(root);
 
         // Header & Multi-Day Date Navigator
         LinearLayout headerRow = new LinearLayout(ctx);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+        headerRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 12));
 
         TextView header = new TextView(ctx);
-        header.setText("// THREAD");
-        header.setTextSize(10);
-        header.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        header.setTextColor(Color.parseColor("#FFC86B"));
+        header.setText("Thread");
+        header.setTextSize(22);
+        header.setTypeface(TaktoFont.bold(ctx));
+        header.setTextColor(UiUtils.COLOR_WHITE);
         headerRow.addView(header, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         TextView prevBtn = createNavButton("<");
@@ -148,12 +143,12 @@ public class InternalThreadView extends ScrollView {
         searchInput = new EditText(ctx);
         searchInput.setHint("Search all entries...");
         searchInput.setHintTextColor(Color.parseColor("#4B5565"));
-        searchInput.setTextColor(Color.WHITE);
-        searchInput.setTextSize(12);
-        searchInput.setTypeface(Typeface.MONOSPACE);
+        searchInput.setTextColor(UiUtils.COLOR_WHITE);
+        searchInput.setTextSize(13);
+        searchInput.setTypeface(TaktoFont.regular(ctx));
         searchInput.setSingleLine(true);
-        searchInput.setBackground(createCardDrawable("#0E1218", "#1E2630"));
-        searchInput.setPadding(UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 8));
+        searchInput.setBackground(UiUtils.flatCard(ctx, UiUtils.COLOR_PILL, 18));
+        searchInput.setPadding(UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 9), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 9));
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         searchLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 10));
@@ -189,6 +184,7 @@ public class InternalThreadView extends ScrollView {
         // Stream container
         streamContainer = new LinearLayout(ctx);
         streamContainer.setOrientation(LinearLayout.VERTICAL);
+        UiUtils.enableSmoothLayout(streamContainer);
         root.addView(streamContainer);
 
         addView(root);
@@ -216,6 +212,7 @@ public class InternalThreadView extends ScrollView {
                 renderFilteredCards();
             }
         });
+        UiUtils.attachPressAnimation(tv);
         return tv;
     }
 
@@ -242,6 +239,7 @@ public class InternalThreadView extends ScrollView {
         tv.setTextColor(Color.parseColor("#FFC86B"));
         tv.setBackground(createCardDrawable("#0E1218", "#1E2630"));
         tv.setPadding(UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4));
+        UiUtils.attachPressAnimation(tv);
         return tv;
     }
 
@@ -368,9 +366,9 @@ public class InternalThreadView extends ScrollView {
             // Body text
             TextView bodyView = new TextView(ctx);
             bodyView.setText(entry.content);
-            bodyView.setTextSize(12);
-            bodyView.setTypeface(Typeface.MONOSPACE);
-            bodyView.setTextColor(entry.isDone() ? Color.parseColor("#777777") : Color.WHITE);
+            bodyView.setTextSize(14);
+            bodyView.setTypeface(TaktoFont.regular(ctx));
+            bodyView.setTextColor(entry.isDone() ? UiUtils.COLOR_MUTED : UiUtils.COLOR_WHITE);
             bodyView.setPadding(0, UiUtils.dpToPx(ctx, 6), 0, 0);
             card.addView(bodyView);
 
@@ -394,6 +392,7 @@ public class InternalThreadView extends ScrollView {
                     return true;
                 }
             });
+            UiUtils.attachPressAnimation(card);
 
             streamContainer.addView(card);
         }

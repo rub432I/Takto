@@ -26,6 +26,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.util.AppExecutors;
+import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
 import com.takto.launcher.util.UnitConverter;
@@ -91,12 +92,7 @@ public class MetroDashboardView extends ScrollView {
     }
 
     private GradientDrawable createCardDrawable(String bgColor, String borderColor) {
-        Context ctx = getContext();
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor(bgColor));
-        gd.setStroke(UiUtils.dpToPx(ctx, 1), Color.parseColor(borderColor));
-        gd.setCornerRadius(UiUtils.dpToPx(ctx, 8));
-        return gd;
+        return UiUtils.flatCard(getContext(), UiUtils.COLOR_SURFACE, 12);
     }
 
     private void updateTimeFormat() {
@@ -119,32 +115,57 @@ public class MetroDashboardView extends ScrollView {
 
         LinearLayout contentLayout = new LinearLayout(ctx);
         contentLayout.setOrientation(LinearLayout.VERTICAL);
-        contentLayout.setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 90));
+        contentLayout.setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 36), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 96));
+        UiUtils.enableSmoothLayout(contentLayout);
 
-        // 1. Clock & Date
-        clockView = new TextView(ctx);
-        clockView.setText(timeFormat.format(new Date()));
-        clockView.setTextSize(38);
-        clockView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        clockView.setTextColor(Color.parseColor("#FFC86B"));
-        contentLayout.addView(clockView);
+        // 1. Ratio "Today ->" Hero Card (Date on left, Clock on right)
+        LinearLayout heroCard = new LinearLayout(ctx);
+        heroCard.setOrientation(LinearLayout.HORIZONTAL);
+        heroCard.setGravity(Gravity.CENTER_VERTICAL);
+        heroCard.setBackground(createCardDrawable(null, null));
+        int hp = UiUtils.dpToPx(ctx, 16);
+        heroCard.setPadding(hp, hp, hp, hp);
+
+        LinearLayout heroLeft = new LinearLayout(ctx);
+        heroLeft.setOrientation(LinearLayout.VERTICAL);
+
+        TextView todayTitle = new TextView(ctx);
+        todayTitle.setText("Today →");
+        todayTitle.setTextSize(22);
+        todayTitle.setTypeface(TaktoFont.bold(ctx));
+        todayTitle.setTextColor(UiUtils.COLOR_WHITE);
+        heroLeft.addView(todayTitle);
 
         dateView = new TextView(ctx);
-        dateView.setText(dateFormat.format(new Date()).toUpperCase(Locale.US));
-        dateView.setTextSize(10);
-        dateView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        dateView.setTextColor(Color.parseColor("#8892B0"));
-        dateView.setPadding(0, UiUtils.dpToPx(ctx, 2), 0, UiUtils.dpToPx(ctx, 14));
-        contentLayout.addView(dateView);
+        dateView.setText(dateFormat.format(new Date()));
+        dateView.setTextSize(12);
+        dateView.setTypeface(TaktoFont.medium(ctx));
+        dateView.setTextColor(UiUtils.COLOR_MUTED);
+        dateView.setPadding(0, UiUtils.dpToPx(ctx, 2), 0, 0);
+        heroLeft.addView(dateView);
+
+        heroCard.addView(heroLeft, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        clockView = new TextView(ctx);
+        clockView.setText(timeFormat.format(new Date()));
+        clockView.setTextSize(32);
+        clockView.setTypeface(TaktoFont.bold(ctx));
+        clockView.setTextColor(UiUtils.COLOR_YELLOW);
+        heroCard.addView(clockView);
+
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        heroLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 10));
+        contentLayout.addView(heroCard, heroLp);
 
         // 2. Metrics Row (3-Column)
         LinearLayout statsRow = new LinearLayout(ctx);
         statsRow.setOrientation(LinearLayout.HORIZONTAL);
         statsRow.setWeightSum(3.0f);
 
-        statNotesView = createStatCard("NOTES", "0", "#FFC86B");
-        statTasksView = createStatCard("TASKS", "0", "#50FA7B");
-        statExpensesView = createStatCard("EXPENSE", "$0", "#BD93F9");
+        statNotesView = createStatCard("NOTES", "0", "#FFFFFF");
+        statTasksView = createStatCard("TASKS", "0", "#FFFFFF");
+        statExpensesView = createStatCard("EXPENSE", "$0", "#E8EE00");
 
         int m = UiUtils.dpToPx(ctx, 4);
         LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
@@ -162,20 +183,20 @@ public class MetroDashboardView extends ScrollView {
         contentLayout.addView(statsRow);
 
         expenseBreakdownView = new TextView(ctx);
-        expenseBreakdownView.setText("WEEK: $0.00  //  MONTH: $0.00");
+        expenseBreakdownView.setText("Week $0.00  ·  Month $0.00");
         expenseBreakdownView.setTextSize(10);
-        expenseBreakdownView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        expenseBreakdownView.setTextColor(Color.parseColor("#8892B0"));
-        expenseBreakdownView.setGravity(Gravity.CENTER);
+        expenseBreakdownView.setTypeface(TaktoFont.medium(ctx));
+        expenseBreakdownView.setTextColor(UiUtils.COLOR_MUTED);
+        expenseBreakdownView.setGravity(Gravity.END);
         expenseBreakdownView.setPadding(0, UiUtils.dpToPx(ctx, 6), 0, 0);
         contentLayout.addView(expenseBreakdownView);
 
         // 3. Quick Action Tiles Container (Pinned Apps)
         TextView quickTitle = new TextView(ctx);
-        quickTitle.setText("// QUICK LAUNCH");
+        quickTitle.setText("QUICK LAUNCH");
         quickTitle.setTextSize(10);
-        quickTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        quickTitle.setTextColor(Color.parseColor("#DF9E38"));
+        quickTitle.setTypeface(TaktoFont.bold(ctx));
+        quickTitle.setTextColor(UiUtils.COLOR_MUTED);
         quickTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
         contentLayout.addView(quickTitle);
 
@@ -186,10 +207,10 @@ public class MetroDashboardView extends ScrollView {
 
         // 4. Active Tasks Container
         TextView taskSectionTitle = new TextView(ctx);
-        taskSectionTitle.setText("// ACTIVE TASKS (- TODO)");
+        taskSectionTitle.setText("ACTIVE TASKS");
         taskSectionTitle.setTextSize(10);
-        taskSectionTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        taskSectionTitle.setTextColor(Color.parseColor("#50FA7B"));
+        taskSectionTitle.setTypeface(TaktoFont.bold(ctx));
+        taskSectionTitle.setTextColor(UiUtils.COLOR_MUTED);
         taskSectionTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
         contentLayout.addView(taskSectionTitle);
 
@@ -197,24 +218,25 @@ public class MetroDashboardView extends ScrollView {
         taskContainer.setOrientation(LinearLayout.VERTICAL);
         taskContainer.setBackground(createCardDrawable("#080A0E", "#1E2630"));
         taskContainer.setPadding(UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 14));
+        UiUtils.enableSmoothLayout(taskContainer);
         contentLayout.addView(taskContainer);
 
         // 5. Focus Timer Tile
         TextView timerTitle = new TextView(ctx);
-        timerTitle.setText("// FOCUS TIMER");
+        timerTitle.setText("FOCUS TIMER");
         timerTitle.setTextSize(10);
-        timerTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        timerTitle.setTextColor(Color.parseColor("#FFC86B"));
+        timerTitle.setTypeface(TaktoFont.bold(ctx));
+        timerTitle.setTextColor(UiUtils.COLOR_MUTED);
         timerTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
         contentLayout.addView(timerTitle);
         contentLayout.addView(createTimerTile(ctx));
 
         // 6. Unit Converter Tile
         TextView convTitle = new TextView(ctx);
-        convTitle.setText("// UNIT CONVERTER");
+        convTitle.setText("UNIT CONVERTER");
         convTitle.setTextSize(10);
-        convTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        convTitle.setTextColor(Color.parseColor("#BD93F9"));
+        convTitle.setTypeface(TaktoFont.bold(ctx));
+        convTitle.setTextColor(UiUtils.COLOR_MUTED);
         convTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 6));
         contentLayout.addView(convTitle);
         contentLayout.addView(createConverterTile(ctx));
@@ -222,62 +244,91 @@ public class MetroDashboardView extends ScrollView {
         addView(contentLayout);
     }
 
+    private TextView timerActionBtn;
+    private int timerLastPresetMins = 5;
+
     private View createTimerTile(Context ctx) {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(createCardDrawable("#080A0E", "#1E2630"));
+        card.setBackground(createCardDrawable(null, null));
         int pad = UiUtils.dpToPx(ctx, 14);
         card.setPadding(pad, pad, pad, pad);
 
+        LinearLayout mainRow = new LinearLayout(ctx);
+        mainRow.setOrientation(LinearLayout.HORIZONTAL);
+        mainRow.setGravity(Gravity.CENTER_VERTICAL);
+
         timerDisplayView = new TextView(ctx);
-        timerDisplayView.setText("00:00");
+        timerDisplayView.setText("00  05  00");
         timerDisplayView.setTextSize(26);
-        timerDisplayView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        timerDisplayView.setTextColor(Color.WHITE);
-        card.addView(timerDisplayView);
+        timerDisplayView.setTypeface(TaktoFont.bold(ctx));
+        timerDisplayView.setTextColor(UiUtils.COLOR_MUTED);
+        mainRow.addView(timerDisplayView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
-        LinearLayout btnRow = new LinearLayout(ctx);
-        btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        btnRow.setPadding(0, UiUtils.dpToPx(ctx, 8), 0, 0);
-
-        int[] presets = new int[]{1, 5, 15, 25};
-        for (final int mins : presets) {
-            TextView chip = createUtilityChip(mins + "m", "#FFFFFF");
-            chip.setOnClickListener(new OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    timerHandler.removeCallbacks(timerTick);
-                    timerSecondsLeft = mins * 60;
-                    timerRunning = true;
-                    updateTimerDisplay();
-                    timerHandler.postDelayed(timerTick, 1000);
-                }
-            });
-            btnRow.addView(chip);
-        }
-
-        TextView stopChip = createUtilityChip("STOP", "#FFC86B");
-        stopChip.setOnClickListener(new OnClickListener() {
+        TextView resetBtn = new TextView(ctx);
+        resetBtn.setText("Reset");
+        resetBtn.setTextSize(13);
+        resetBtn.setTypeface(TaktoFont.medium(ctx));
+        resetBtn.setTextColor(UiUtils.COLOR_MUTED);
+        resetBtn.setPadding(UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 8));
+        resetBtn.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                timerHandler.removeCallbacks(timerTick);
-                timerRunning = false;
-                timerSecondsLeft = 0;
+                if (timerRunning) {
+                    timerHandler.removeCallbacks(timerTick);
+                    timerRunning = false;
+                } else {
+                    if (timerLastPresetMins == 1) timerLastPresetMins = 5;
+                    else if (timerLastPresetMins == 5) timerLastPresetMins = 15;
+                    else if (timerLastPresetMins == 15) timerLastPresetMins = 25;
+                    else timerLastPresetMins = 1;
+                }
+                timerSecondsLeft = timerLastPresetMins * 60;
                 updateTimerDisplay();
             }
         });
-        btnRow.addView(stopChip);
+        mainRow.addView(resetBtn);
 
-        card.addView(btnRow);
+        timerActionBtn = new TextView(ctx);
+        timerActionBtn.setText("Start");
+        timerActionBtn.setTextSize(14);
+        timerActionBtn.setTypeface(TaktoFont.bold(ctx));
+        timerActionBtn.setTextColor(Color.BLACK);
+        timerActionBtn.setGravity(Gravity.CENTER);
+        timerActionBtn.setBackground(UiUtils.flatCard(ctx, UiUtils.COLOR_YELLOW, 10));
+        UiUtils.attachPressAnimation(timerActionBtn);
+        timerActionBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (timerRunning) {
+                    timerHandler.removeCallbacks(timerTick);
+                    timerRunning = false;
+                } else {
+                    if (timerSecondsLeft <= 0) {
+                        timerSecondsLeft = timerLastPresetMins * 60;
+                    }
+                    timerRunning = true;
+                    timerHandler.postDelayed(timerTick, 1000);
+                }
+                updateTimerDisplay();
+            }
+        });
+        mainRow.addView(timerActionBtn, new LinearLayout.LayoutParams(
+                UiUtils.dpToPx(ctx, 78), UiUtils.dpToPx(ctx, 54)));
+        card.addView(mainRow);
         return card;
     }
 
     private void updateTimerDisplay() {
         if (timerDisplayView == null) return;
-        int m = timerSecondsLeft / 60;
+        int h = timerSecondsLeft / 3600;
+        int m = (timerSecondsLeft % 3600) / 60;
         int s = timerSecondsLeft % 60;
-        timerDisplayView.setText(String.format(Locale.US, "%02d:%02d", m, s));
-        timerDisplayView.setTextColor(timerRunning ? Color.parseColor("#FFC86B") : Color.WHITE);
+        timerDisplayView.setText(String.format(Locale.US, "%02d  %02d  %02d", h, m, s));
+        timerDisplayView.setTextColor(timerRunning ? UiUtils.COLOR_WHITE : UiUtils.COLOR_MUTED);
+        if (timerActionBtn != null) {
+            timerActionBtn.setText(timerRunning ? "Stop" : "Start");
+        }
     }
 
     private View createConverterTile(Context ctx) {
@@ -410,8 +461,8 @@ public class MetroDashboardView extends ScrollView {
         Context ctx = getContext();
         TextView tv = new TextView(ctx);
         tv.setText(label + "\n" + value);
-        tv.setTextSize(10);
-        tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        tv.setTextSize(11);
+        tv.setTypeface(TaktoFont.bold(ctx));
         tv.setTextColor(Color.parseColor(colorHex));
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 12));
@@ -501,6 +552,7 @@ public class MetroDashboardView extends ScrollView {
                 return true;
             }
         });
+        UiUtils.attachPressAnimation(tv);
         return tv;
     }
 

@@ -29,6 +29,7 @@ import com.takto.launcher.ui.TaktoPager;
 import com.takto.launcher.util.AppExecutors;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.SafStorageManager;
+import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
 import java.io.File;
@@ -52,10 +53,6 @@ public class MainActivity extends Activity {
     private BottomBarView bottomBar;
     private TextView storageWarningBanner;
 
-    private TextView tabMetro;
-    private TextView tabThread;
-    private TextView tabApps;
-
     private int currentPage = 1; // Default: Center Thread
 
     @Override
@@ -77,17 +74,12 @@ public class MainActivity extends Activity {
         contentVertical.setOrientation(LinearLayout.VERTICAL);
         contentVertical.setBackgroundColor(Color.BLACK);
 
-        // 1. Top Navigation Tabs
-        LinearLayout tabRow = createTopTabIndicator();
-        contentVertical.addView(tabRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // 2. Storage Status / SAF Configuration Banner
+        // 1. Storage Status / SAF Configuration Banner (shown only when unlinked)
         storageWarningBanner = new TextView(this);
-        storageWarningBanner.setTextSize(10);
-        storageWarningBanner.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        storageWarningBanner.setTextSize(11);
+        storageWarningBanner.setTypeface(TaktoFont.bold(this));
         storageWarningBanner.setGravity(Gravity.CENTER);
-        storageWarningBanner.setPadding(UiUtils.dpToPx(this, 12), UiUtils.dpToPx(this, 8), UiUtils.dpToPx(this, 12), UiUtils.dpToPx(this, 8));
+        storageWarningBanner.setPadding(UiUtils.dpToPx(this, 12), UiUtils.dpToPx(this, 24), UiUtils.dpToPx(this, 12), UiUtils.dpToPx(this, 8));
         storageWarningBanner.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -128,7 +120,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 pager.snapToPage(1, false);
-                highlightTab(1);
+                currentPage = 1;
             }
         });
 
@@ -140,9 +132,9 @@ public class MainActivity extends Activity {
         LogseqSync.StorageStatus status = LogseqSync.getStorageStatus(this);
         if (status == LogseqSync.StorageStatus.APP_PRIVATE_FALLBACK) {
             storageWarningBanner.setVisibility(View.VISIBLE);
-            storageWarningBanner.setBackgroundColor(Color.parseColor("#3D1E06"));
-            storageWarningBanner.setTextColor(Color.parseColor("#FFC86B"));
-            storageWarningBanner.setText("[!] LOGSEQ UNLINKED // TAP TO CONNECT FOLDER VIA SAF");
+            storageWarningBanner.setBackgroundColor(UiUtils.COLOR_YELLOW);
+            storageWarningBanner.setTextColor(UiUtils.COLOR_BLACK);
+            storageWarningBanner.setText("TAP TO CONNECT LOGSEQ FOLDER (SAF)");
         } else {
             storageWarningBanner.setVisibility(View.GONE);
         }
@@ -180,77 +172,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    private LinearLayout createTopTabIndicator() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(UiUtils.dpToPx(this, 16), UiUtils.dpToPx(this, 28), UiUtils.dpToPx(this, 12), UiUtils.dpToPx(this, 4));
-        row.setBackgroundColor(Color.BLACK);
-
-        tabMetro = createTabButton("// METRO", 0);
-        tabThread = createTabButton("// THREAD", 1);
-        tabApps = createTabButton("// APPS", 2);
-
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-        row.addView(tabMetro, p);
-        row.addView(tabThread, p);
-        row.addView(tabApps, p);
-
-        TextView settingsBtn = new TextView(this);
-        settingsBtn.setText("[*]");
-        settingsBtn.setTextSize(11);
-        settingsBtn.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        settingsBtn.setGravity(Gravity.CENTER);
-        settingsBtn.setPadding(UiUtils.dpToPx(this, 8), UiUtils.dpToPx(this, 8), UiUtils.dpToPx(this, 8), UiUtils.dpToPx(this, 8));
-        settingsBtn.setTextColor(Color.parseColor("#8892B0"));
-        settingsBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showSettingsDialog();
-            }
-        });
-        row.addView(settingsBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        return row;
-    }
-
-    private TextView createTabButton(final String title, final int targetPage) {
-        TextView tv = new TextView(this);
-        tv.setText(title);
-        tv.setTextSize(11);
-        tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        tv.setGravity(Gravity.CENTER);
-        tv.setPadding(UiUtils.dpToPx(this, 8), UiUtils.dpToPx(this, 8), UiUtils.dpToPx(this, 8), UiUtils.dpToPx(this, 8));
-        tv.setTextColor(Color.parseColor("#8892B0"));
-
-        tv.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                smoothScrollToPage(targetPage);
-            }
-        });
-        return tv;
-    }
-
     private void smoothScrollToPage(int page) {
         currentPage = page;
         pager.snapToPage(page, true);
-        highlightTab(page);
-    }
-
-    private void highlightTab(int page) {
-        currentPage = page;
-        tabMetro.setTextColor(page == 0 ? Color.parseColor("#FFC86B") : Color.parseColor("#444F60"));
-        tabThread.setTextColor(page == 1 ? Color.parseColor("#FFC86B") : Color.parseColor("#444F60"));
-        tabApps.setTextColor(page == 2 ? Color.parseColor("#FFC86B") : Color.parseColor("#444F60"));
     }
 
     private void wireEventListeners() {
         pager.setOnPageChangeListener(new TaktoPager.OnPageChangeListener() {
             @Override
             public void onPageSelected(int pageIndex) {
-                highlightTab(pageIndex);
+                currentPage = pageIndex;
             }
         });
 
@@ -348,6 +279,11 @@ public class MainActivity extends Activity {
                 } else if (currentPage != 2) {
                     smoothScrollToPage(2);
                 }
+            }
+
+            @Override
+            public void onOpenSettings() {
+                showSettingsDialog();
             }
         });
     }

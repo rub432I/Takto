@@ -6,6 +6,7 @@ import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.Scroller;
 
 /**
@@ -33,7 +34,7 @@ public class TaktoPager extends ViewGroup {
 
     public TaktoPager(Context context) {
         super(context);
-        this.scroller = new Scroller(context);
+        this.scroller = new Scroller(context, new DecelerateInterpolator(1.8f));
         ViewConfiguration vc = ViewConfiguration.get(context);
         this.touchSlop = vc.getScaledTouchSlop();
         this.minFlingVelocity = vc.getScaledMinimumFlingVelocity() * 2;
@@ -217,7 +218,7 @@ public class TaktoPager extends ViewGroup {
         int dx = targetX - getScrollX();
 
         if (smooth) {
-            scroller.startScroll(getScrollX(), 0, dx, 0, 250);
+            scroller.startScroll(getScrollX(), 0, dx, 0, 320);
             postInvalidateOnAnimation();
         } else {
             scrollTo(targetX, 0);
