@@ -110,13 +110,18 @@ public class SafStorageManager {
     }
 
     public static synchronized boolean appendBlock(ContentResolver cr, Uri docUri, String blockText) {
+        return appendBlock(cr, null, null, null, docUri, blockText);
+    }
+
+    public static synchronized boolean appendBlock(
+            ContentResolver cr, Uri treeUri, String subDirName, String fileName, Uri docUri, String blockText) {
         if (cr == null || docUri == null || blockText == null) return false;
         try {
             List<String> lines = readLines(cr, docUri);
             for (String line : blockText.split("\n", -1)) {
                 lines.add(line);
             }
-            return writeAllLines(cr, docUri, lines);
+            return writeSafe(cr, treeUri, subDirName, fileName, docUri, lines);
         } catch (Exception e) {
             System.err.println("SafStorageManager: appendBlock failed: " + e.getMessage());
             return false;
@@ -124,12 +129,18 @@ public class SafStorageManager {
     }
 
     public static synchronized boolean updateTaskStatus(ContentResolver cr, Uri docUri, String logseqId, String taskContent, boolean isDone) {
+        return updateTaskStatus(cr, null, null, null, docUri, logseqId, taskContent, isDone);
+    }
+
+    public static synchronized boolean updateTaskStatus(
+            ContentResolver cr, Uri treeUri, String subDirName, String fileName,
+            Uri docUri, String logseqId, String taskContent, boolean isDone) {
         if (cr == null || docUri == null) return false;
         try {
             List<String> lines = readLines(cr, docUri);
             if (lines.isEmpty()) return false;
             if (LogseqSync.updateTaskStatusInLines(lines, logseqId, taskContent, isDone)) {
-                return writeAllLines(cr, docUri, lines);
+                return writeSafe(cr, treeUri, subDirName, fileName, docUri, lines);
             }
             return false;
         } catch (Exception e) {
@@ -147,12 +158,27 @@ public class SafStorageManager {
             String newContent,
             String status,
             long timestamp) {
+        return updateEntryContent(cr, null, null, null, docUri, type, logseqId, oldContent, newContent, status, timestamp);
+    }
+
+    public static synchronized boolean updateEntryContent(
+            ContentResolver cr,
+            Uri treeUri,
+            String subDirName,
+            String fileName,
+            Uri docUri,
+            String type,
+            String logseqId,
+            String oldContent,
+            String newContent,
+            String status,
+            long timestamp) {
         if (cr == null || docUri == null) return false;
         try {
             List<String> lines = readLines(cr, docUri);
             if (lines.isEmpty()) return false;
             if (LogseqSync.updateEntryContentInLines(lines, type, logseqId, oldContent, newContent, status, timestamp)) {
-                return writeAllLines(cr, docUri, lines);
+                return writeSafe(cr, treeUri, subDirName, fileName, docUri, lines);
             }
             return false;
         } catch (Exception e) {
@@ -162,12 +188,18 @@ public class SafStorageManager {
     }
 
     public static synchronized boolean deleteEntry(ContentResolver cr, Uri docUri, String logseqId, String content) {
+        return deleteEntry(cr, null, null, null, docUri, logseqId, content);
+    }
+
+    public static synchronized boolean deleteEntry(
+            ContentResolver cr, Uri treeUri, String subDirName, String fileName,
+            Uri docUri, String logseqId, String content) {
         if (cr == null || docUri == null) return false;
         try {
             List<String> lines = readLines(cr, docUri);
             if (lines.isEmpty()) return false;
             if (LogseqSync.deleteEntryFromLines(lines, logseqId, content)) {
-                return writeAllLines(cr, docUri, lines);
+                return writeSafe(cr, treeUri, subDirName, fileName, docUri, lines);
             }
             return false;
         } catch (Exception e) {
@@ -191,6 +223,50 @@ public class SafStorageManager {
             System.err.println("SafStorageManager: readLines failed: " + e.getMessage());
         }
         return list;
+    }
+
+    private static boolean writeSafe(
+            ContentResolver cr,
+            Uri treeUri,
+            String subDirName,
+            String fileName,
+            Uri targetDocUri,
+            List<String> lines) {
+        if (treeUri != null && fileName != null && !fileName.trim().isEmpty()) {
+            Uri tempUri = null;
+            try {
+                String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+                Uri parentDirUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId);
+                if (subDirName != null && !subDirName.trim().isEmpty()) {
+                    parentDirUri = findOrCreateDirectory(cr, treeUri, parentDirUri, subDirName.trim());
+                }
+                if (parentDirUri != null) {
+                    String tempName = fileName + ".tmp";
+                    Uri existingTemp = findChildDocument(cr, treeUri, parentDirUri, tempName);
+                    if (existingTemp != null) {
+                        DocumentsContract.deleteDocument(cr, existingTemp);
+                    }
+                    tempUri = DocumentsContract.createDocument(cr, parentDirUri, "text/markdown", tempName);
+                    if (tempUri != null && writeAllLines(cr, tempUri, lines)) {
+                        if (targetDocUri != null) {
+                            DocumentsContract.deleteDocument(cr, targetDocUri);
+                        }
+                        Uri renamed = DocumentsContract.renameDocument(cr, tempUri, fileName);
+                        if (renamed != null) {
+                            return true;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                if (tempUri != null) {
+                    try {
+                        DocumentsContract.deleteDocument(cr, tempUri);
+                    } catch (Exception ignored2) {
+                    }
+                }
+            }
+        }
+        return writeAllLines(cr, targetDocUri, lines);
     }
 
     private static boolean writeAllLines(ContentResolver cr, Uri docUri, List<String> lines) {

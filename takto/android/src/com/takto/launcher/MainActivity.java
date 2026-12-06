@@ -359,7 +359,8 @@ public class MainActivity extends Activity {
                         Uri docUri = SafStorageManager.findOrCreateFile(
                                 getContentResolver(), treeUri, "journals", entry.logseqFile);
                         SafStorageManager.updateTaskStatus(
-                                getContentResolver(), docUri, entry.logseqId, content, isDone);
+                                getContentResolver(), treeUri, "journals", entry.logseqFile,
+                                docUri, entry.logseqId, content, isDone);
                     } else {
                         File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
                         File targetFile = new File(journalsDir, entry.logseqFile);
@@ -391,7 +392,8 @@ public class MainActivity extends Activity {
                         Uri docUri = SafStorageManager.findOrCreateFile(
                                 getContentResolver(), treeUri, "journals", entry.logseqFile);
                         SafStorageManager.updateEntryContent(
-                                getContentResolver(), docUri, entry.type, entry.logseqId,
+                                getContentResolver(), treeUri, "journals", entry.logseqFile,
+                                docUri, entry.type, entry.logseqId,
                                 oldContent, newContent, entry.status, entry.timestamp);
                     } else {
                         File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
@@ -426,7 +428,8 @@ public class MainActivity extends Activity {
                         Uri docUri = SafStorageManager.findOrCreateFile(
                                 getContentResolver(), treeUri, "journals", entry.logseqFile);
                         SafStorageManager.deleteEntry(
-                                getContentResolver(), docUri, entry.logseqId, content);
+                                getContentResolver(), treeUri, "journals", entry.logseqFile,
+                                docUri, entry.logseqId, content);
                     } else {
                         File journalsDir = LogseqSync.getJournalsDirectory(MainActivity.this);
                         File targetFile = new File(journalsDir, entry.logseqFile);
@@ -528,7 +531,8 @@ public class MainActivity extends Activity {
                     getContentResolver(), treeUri, "journals", entry.logseqFile);
             String block = LogseqSync.formatLogseqBlock(
                     entry.type, entry.content, entry.status, entry.timestamp, entry.logseqId);
-            return SafStorageManager.appendBlock(getContentResolver(), docUri, block);
+            return SafStorageManager.appendBlock(
+                    getContentResolver(), treeUri, "journals", entry.logseqFile, docUri, block);
         } else {
             File journalsDir = LogseqSync.getJournalsDirectory(this);
             File targetFile = new File(journalsDir, entry.logseqFile);

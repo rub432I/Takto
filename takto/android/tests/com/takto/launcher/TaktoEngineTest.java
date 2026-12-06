@@ -1,6 +1,7 @@
 package com.takto.launcher;
 
 import com.takto.launcher.db.TaktoDbHelper;
+import com.takto.launcher.ui.TaktoPager;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.MathEvaluator;
 import java.io.BufferedReader;
@@ -31,6 +32,7 @@ public class TaktoEngineTest {
         testJournalParsingAndReadLines();
         testEntryContentEditing();
         testIdOnlyDeleteAndExactBodyFallback();
+        testPagerTargetCalculation();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -343,6 +345,16 @@ public class TaktoEngineTest {
         } catch (Exception e) {
             throw new RuntimeException("ID-only delete test failed", e);
         }
+    }
+
+    private static void testPagerTargetCalculation() {
+        assertEquals("0", String.valueOf(TaktoPager.computeTargetPage(1, 3, 1080, 1080, 900f, 400)), "Pager: fling right -> page 0");
+        assertEquals("2", String.valueOf(TaktoPager.computeTargetPage(1, 3, 1080, 1080, -900f, 400)), "Pager: fling left -> page 2");
+        assertEquals("0", String.valueOf(TaktoPager.computeTargetPage(0, 3, 0, 1080, 900f, 400)), "Pager: clamp at 0");
+        assertEquals("2", String.valueOf(TaktoPager.computeTargetPage(2, 3, 2160, 1080, -900f, 400)), "Pager: clamp at max");
+        assertEquals("2", String.valueOf(TaktoPager.computeTargetPage(1, 3, 1700, 1080, 0f, 400)), "Pager: midpoint snap to 2");
+        assertEquals("1", String.valueOf(TaktoPager.computeTargetPage(1, 3, 1400, 1080, 0f, 400)), "Pager: midpoint snap stays 1");
+        assertEquals("1", String.valueOf(TaktoPager.computeTargetPage(1, 3, 500, 0, 0f, 400)), "Pager: zero width safe");
     }
 
     private static List<String> readLines(File file) throws Exception {

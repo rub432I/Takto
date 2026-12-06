@@ -163,16 +163,8 @@ public class TaktoPager extends ViewGroup {
             case MotionEvent.ACTION_UP:
                 velocityTracker.computeCurrentVelocity(1000);
                 float xVelocity = velocityTracker.getXVelocity();
-                int targetPage = currentPage;
-
-                if (xVelocity > minFlingVelocity) {
-                    targetPage = Math.max(0, currentPage - 1);
-                } else if (xVelocity < -minFlingVelocity) {
-                    targetPage = Math.min(count - 1, currentPage + 1);
-                } else {
-                    targetPage = Math.round((float) getScrollX() / width);
-                    targetPage = Math.max(0, Math.min(count - 1, targetPage));
-                }
+                int targetPage = computeTargetPage(
+                        currentPage, count, getScrollX(), width, xVelocity, minFlingVelocity);
 
                 snapToPage(targetPage, true);
                 if (velocityTracker != null) {
@@ -191,6 +183,30 @@ public class TaktoPager extends ViewGroup {
         }
 
         return super.onTouchEvent(ev);
+    }
+
+    public static int computeTargetPage(
+            int currentPage,
+            int pageCount,
+            int scrollX,
+            int pageWidth,
+            float velocityX,
+            int minFlingVelocity) {
+        if (pageCount <= 0) {
+            return 0;
+        }
+        int clampedCurrent = Math.max(0, Math.min(pageCount - 1, currentPage));
+        if (velocityX > minFlingVelocity) {
+            return Math.max(0, clampedCurrent - 1);
+        }
+        if (velocityX < -minFlingVelocity) {
+            return Math.min(pageCount - 1, clampedCurrent + 1);
+        }
+        if (pageWidth <= 0) {
+            return clampedCurrent;
+        }
+        int rounded = Math.round((float) scrollX / pageWidth);
+        return Math.max(0, Math.min(pageCount - 1, rounded));
     }
 
     public void snapToPage(int page, boolean smooth) {
