@@ -6,6 +6,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import com.takto.launcher.util.LogseqSync;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -71,6 +72,8 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
         public int activeTaskCount;
         public int completedTaskCount;
         public double expenseTotal;
+        public double weeklyExpenseTotal;
+        public double monthlyExpenseTotal;
     }
 
     private static TaktoDbHelper instance;
@@ -380,13 +383,31 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
             c3.close();
         }
 
-        Cursor c4 = db.rawQuery("SELECT SUM(" + COL_NUMERIC_VALUE + ") FROM " + TABLE_ENTRIES + " WHERE " + COL_TIMESTAMP + " >= ? AND " + COL_TYPE + " = 'expense'", new String[]{startStr});
-        if (c4 != null) {
-            if (c4.moveToFirst() && !c4.isNull(0)) stats.expenseTotal = c4.getDouble(0);
-            c4.close();
-        }
+        stats.expenseTotal = sumExpensesSince(db, startOfDay);
+
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate today = LocalDate.now();
+        long startOfWeek = today.with(DayOfWeek.MONDAY).atStartOfDay(zone).toInstant().toEpochMilli();
+        long startOfMonth = today.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli();
+        stats.weeklyExpenseTotal = sumExpensesSince(db, startOfWeek);
+        stats.monthlyExpenseTotal = sumExpensesSince(db, startOfMonth);
 
         return stats;
+    }
+
+    private double sumExpensesSince(SQLiteDatabase db, long sinceMillis) {
+        Cursor c = db.rawQuery(
+                "SELECT SUM(" + COL_NUMERIC_VALUE + ") FROM " + TABLE_ENTRIES
+                        + " WHERE " + COL_TIMESTAMP + " >= ? AND " + COL_TYPE + " = 'expense'",
+                new String[]{String.valueOf(sinceMillis)});
+        double total = 0.0;
+        if (c != null) {
+            if (c.moveToFirst() && !c.isNull(0)) {
+                total = c.getDouble(0);
+            }
+            c.close();
+        }
+        return total;
     }
 
     /**

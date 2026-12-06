@@ -54,6 +54,7 @@ public class MetroDashboardView extends ScrollView {
     private TextView statNotesView;
     private TextView statTasksView;
     private TextView statExpensesView;
+    private TextView expenseBreakdownView;
     private LinearLayout quickLaunchContainer;
     private LinearLayout taskContainer;
     private OnTaskActionListener taskListener;
@@ -159,6 +160,15 @@ public class MetroDashboardView extends ScrollView {
         statsRow.addView(statExpensesView, p3);
 
         contentLayout.addView(statsRow);
+
+        expenseBreakdownView = new TextView(ctx);
+        expenseBreakdownView.setText("WEEK: $0.00  //  MONTH: $0.00");
+        expenseBreakdownView.setTextSize(10);
+        expenseBreakdownView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        expenseBreakdownView.setTextColor(Color.parseColor("#8892B0"));
+        expenseBreakdownView.setGravity(Gravity.CENTER);
+        expenseBreakdownView.setPadding(0, UiUtils.dpToPx(ctx, 6), 0, 0);
+        contentLayout.addView(expenseBreakdownView);
 
         // 3. Quick Action Tiles Container (Pinned Apps)
         TextView quickTitle = new TextView(ctx);
@@ -508,7 +518,10 @@ public class MetroDashboardView extends ScrollView {
                     public void run() {
                         statNotesView.setText("NOTES\n" + stats.noteCount);
                         statTasksView.setText("TASKS\n" + stats.activeTaskCount);
-                        statExpensesView.setText("EXPENSE\n$" + (long) stats.expenseTotal);
+                        statExpensesView.setText(String.format(Locale.US, "EXPENSE\n$%.2f", stats.expenseTotal));
+                        expenseBreakdownView.setText(String.format(
+                                Locale.US, "WEEK: $%.2f  //  MONTH: $%.2f",
+                                stats.weeklyExpenseTotal, stats.monthlyExpenseTotal));
 
                         taskContainer.removeAllViews();
                         if (tasks.isEmpty()) {
