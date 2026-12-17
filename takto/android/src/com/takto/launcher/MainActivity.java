@@ -2,6 +2,9 @@ package com.takto.launcher;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.appwidget.AppWidgetHost;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -19,6 +22,7 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -29,7 +33,10 @@ import com.takto.launcher.ui.AppDrawerView;
 import com.takto.launcher.ui.BottomBarView;
 import com.takto.launcher.ui.InternalThreadView;
 import com.takto.launcher.ui.MetroDashboardView;
+import com.takto.launcher.ui.OnboardingActivity;
+import com.takto.launcher.ui.SettingsActivity;
 import com.takto.launcher.ui.TaktoPager;
+import com.takto.launcher.ui.Theme;
 import com.takto.launcher.util.AppExecutors;
 import com.takto.launcher.util.JournalStore;
 import com.takto.launcher.util.LogseqSync;
@@ -57,9 +64,17 @@ public class MainActivity extends Activity {
 
     private static final int REQUEST_CODE_SAF = 4201;
     private static final int REQUEST_CODE_TERMUX_PERM = 4202;
+    private static final int REQUEST_CODE_SETTINGS = 4203;
+    private static final int REQUEST_CODE_ONBOARDING = 4204;
+    private static final int REQUEST_PICK_APPWIDGET = 4205;
+    private static final int REQUEST_CREATE_APPWIDGET = 4206;
+    private static final int APPWIDGET_HOST_ID = 1024;
     private String pendingTermuxCommand = null;
 
     private TaktoDbHelper dbHelper;
+    private AppWidgetManager appWidgetManager;
+    private AppWidgetHost appWidgetHost;
+    private FrameLayout rootLayout;
     private TaktoPager pager;
     private MetroDashboardView metroView;
     private InternalThreadView threadView;
@@ -72,17 +87,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        getWindow().getDecorView().setBackgroundColor(Color.BLACK);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            getWindow().setStatusBarColor(Color.BLACK);
-            getWindow().setNavigationBarColor(Color.BLACK);
-        }
+        Theme.applyFromPrefs(this);
 
         dbHelper = TaktoDbHelper.getInstance(this);
+        appWidgetManager = AppWidgetManager.getInstance(this);
+        appWidgetHost = new AppWidgetHost(this, APPWIDGET_HOST_ID);
 
-        FrameLayout rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(Color.BLACK);
+        rootLayout = new FrameLayout(this);
+        applyThemeAndWallpaperWindow();
 
         LinearLayout contentVertical = new LinearLayout(this);
         contentVertical.setOrientation(LinearLayout.VERTICAL);
@@ -140,15 +152,57 @@ public class MainActivity extends Activity {
 
         refreshAllViews();
         checkStorageAccess();
+        metroView.refreshWidgets(appWidgetManager, appWidgetHost);
 
         if (!TaktoPrefs.isFirstRunDone(this)) {
-            TaktoPrefs.setFirstRunDone(this, true);
-            rootLayout.post(new Runnable() {
-                @Override
-                public void run() {
-                    showSetupAndHelpDialog();
-                }
-            });
+            startActivityForResult(new Intent(this, OnboardingActivity.class), REQUEST_CODE_ONBOARDING);
+        }
+    }
+
+    private void applyThemeAndWallpaperWindow() {
+        Theme.applyFromPrefs(this);
+        boolean wp = TaktoPrefs.isWallpaperBgEnabled(this);
+        if (wp) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+            getWindow().getDecorView().setBackgroundColor(Color.TRANSPARENT);
+            if (rootLayout != null) rootLayout.setBackgroundColor(Theme.BG);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+            getWindow().getDecorView().setBackgroundColor(Theme.BG);
+            if (rootLayout != null) rootLayout.setBackgroundColor(Theme.BG);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            getWindow().setStatusBarColor(wp ? Color.TRANSPARENT : Theme.BG);
+            getWindow().setNavigationBarColor(wp ? Color.TRANSPARENT : Theme.BG);
+        }
+        if (metroView != null) {
+            metroView.applyThemeSurface();
+            metroView.refreshClockFormat();
+        }
+        if (drawerView != null) {
+            drawerView.refreshFromPrefs();
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (appWidgetHost != null) {
+            try {
+                appWidgetHost.startListening();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (appWidgetHost != null) {
+            try {
+                appWidgetHost.stopListening();
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -193,6 +247,113 @@ public class MainActivity extends Activity {
                 checkStorageAccess();
                 syncFromLogseqAsync(false);
             }
+        } else if (requestCode == REQUEST_CODE_ONBOARDING) {
+            applyThemeAndWallpaperWindow();
+        } else if (requestCode == REQUEST_CODE_SETTINGS) {
+            applyThemeAndWallpaperWindow();
+            if (resultCode == RESULT_OK && data != null) {
+                handleSettingsAction(data.getStringExtra(SettingsActivity.EXTRA_ACTION));
+            }
+        } else if (requestCode == REQUEST_PICK_APPWIDGET && data != null) {
+            int appWidgetId = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            if (resultCode == RESULT_OK && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                AppWidgetProviderInfo info = appWidgetManager.getAppWidgetInfo(appWidgetId);
+                if (info != null && info.configure != null) {
+                    Intent cfgIntent = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+                    cfgIntent.setComponent(info.configure);
+                    cfgIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+                    try {
+                        startActivityForResult(cfgIntent, REQUEST_CREATE_APPWIDGET);
+                    } catch (Exception e) {
+                        addWidgetToMetro(appWidgetId);
+                    }
+                } else {
+                    addWidgetToMetro(appWidgetId);
+                }
+            } else if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                appWidgetHost.deleteAppWidgetId(appWidgetId);
+            }
+        } else if (requestCode == REQUEST_CREATE_APPWIDGET && data != null) {
+            int appWidgetId = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            if (resultCode == RESULT_OK && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                addWidgetToMetro(appWidgetId);
+            } else if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                appWidgetHost.deleteAppWidgetId(appWidgetId);
+            }
+        }
+    }
+
+    private void launchAddWidgetPicker() {
+        try {
+            int appWidgetId = appWidgetHost.allocateAppWidgetId();
+            Intent pickIntent = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
+            pickIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+            startActivityForResult(pickIntent, REQUEST_PICK_APPWIDGET);
+        } catch (Exception e) {
+            Toast.makeText(this, "Widget picker unavailable: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void addWidgetToMetro(int appWidgetId) {
+        TaktoPrefs.addWidgetId(this, appWidgetId);
+        metroView.refreshWidgets(appWidgetManager, appWidgetHost);
+        smoothScrollToPage(0);
+    }
+
+    private void handleSettingsAction(String action) {
+        if (action == null) return;
+        if (SettingsActivity.ACTION_SYNC_LOGSEQ.equals(action)) {
+            syncFromLogseqAsync(true);
+        } else if (SettingsActivity.ACTION_CONNECT_SAF.equals(action)) {
+            requestSafDirectoryAccess();
+        } else if (SettingsActivity.ACTION_UNLINK_SAF.equals(action)) {
+            Uri safUri = LogseqSync.getPersistedSafUri(this);
+            if (safUri != null) {
+                try {
+                    int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                    getContentResolver().releasePersistableUriPermission(safUri, flags);
+                } catch (Exception ignored) {
+                }
+            }
+            LogseqSync.setPersistedSafUri(this, null);
+            checkStorageAccess();
+            Toast.makeText(this, "SAF folder unlinked", Toast.LENGTH_SHORT).show();
+        } else if (SettingsActivity.ACTION_BACKUP.equals(action)) {
+            performBackupAsync(TaktoDbHelper.getDefaultBackupDir(this));
+        } else if (SettingsActivity.ACTION_RESTORE.equals(action)) {
+            performRestoreAsync(TaktoDbHelper.getDefaultBackupDir(this));
+        } else if (SettingsActivity.ACTION_EXPORT_CSV.equals(action)) {
+            AppExecutors.getInstance().diskIO().execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        final java.io.File out = dbHelper.exportToDefaultCsv(MainActivity.this);
+                        AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, "Exported: " + out.getAbsolutePath(), Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    } catch (final Exception e) {
+                        AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, "Export failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+                }
+            });
+        } else if (SettingsActivity.ACTION_ADD_WIDGET.equals(action)) {
+            launchAddWidgetPicker();
+        } else if (SettingsActivity.ACTION_HIDDEN_APPS.equals(action)) {
+            showHiddenAppsDialog();
+        } else if (SettingsActivity.ACTION_METRO_TILES.equals(action)) {
+            showMetroTilesDialog();
+        } else if (SettingsActivity.ACTION_REPLAY_ONBOARDING.equals(action)) {
+            startActivityForResult(new Intent(this, OnboardingActivity.class), REQUEST_CODE_ONBOARDING);
+        } else if (SettingsActivity.ACTION_SHOW_HELP.equals(action)) {
+            showSetupAndHelpDialog();
         }
     }
 
@@ -237,6 +398,22 @@ public class MainActivity extends Activity {
             @Override
             public void onLaunchAgentInTermux(String rawCommand) {
                 dispatchTermuxCommand(rawCommand);
+            }
+        });
+
+        metroView.setOnWidgetActionListener(new MetroDashboardView.OnWidgetActionListener() {
+            @Override
+            public void onRequestAddWidget() {
+                launchAddWidgetPicker();
+            }
+
+            @Override
+            public void onRemoveWidget(int appWidgetId) {
+                if (appWidgetHost != null) {
+                    appWidgetHost.deleteAppWidgetId(appWidgetId);
+                }
+                TaktoPrefs.removeWidgetId(MainActivity.this, appWidgetId);
+                metroView.refreshWidgets(appWidgetManager, appWidgetHost);
             }
         });
 
@@ -439,6 +616,11 @@ public class MainActivity extends Activity {
     }
 
     private void showSettingsDialog() {
+        startActivityForResult(new Intent(this, SettingsActivity.class), REQUEST_CODE_SETTINGS);
+    }
+
+    @SuppressWarnings("unused")
+    private void showLegacySettingsDialog() {
         final Uri safUri = LogseqSync.getPersistedSafUri(this);
         LogseqSync.StorageStatus status = LogseqSync.getStorageStatus(this);
         String storageLabel = status == LogseqSync.StorageStatus.SAF_CONFIGURED

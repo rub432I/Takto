@@ -52,6 +52,26 @@ public class TaktoPrefs {
     private static final String KEY_WEATHER_LAT = "weather_lat";
     private static final String KEY_WEATHER_LON = "weather_lon";
     private static final String KEY_WEATHER_CACHE = "weather_cache";
+    private static final String KEY_ACCENT_COLOR = "theme_accent_color";
+    private static final String KEY_SURFACE_THEME = "theme_surface";
+    private static final String KEY_WALLPAPER_BG = "theme_wallpaper_bg";
+    private static final String KEY_WIDGET_IDS = "metro_widget_ids";
+
+    public static final String[] ACCENT_NAMES = new String[]{
+            "Ratio Yellow", "Cyber Cyan", "Emerald", "Crimson", "Pure White"
+    };
+    public static final int[] ACCENT_COLORS = new int[]{
+            0xFFE8EE00, 0xFF00E5FF, 0xFF00E676, 0xFFFF5252, 0xFFFFFFFF
+    };
+    public static final String[] SURFACE_NAMES = new String[]{
+            "OLED Black", "Obsidian Slate", "Warm Charcoal"
+    };
+    public static final int[] SURFACE_BGS = new int[]{
+            0xFF000000, 0xFF0B0E14, 0xFF141210
+    };
+    public static final int[] SURFACE_CARDS = new int[]{
+            0xFF1C1C1E, 0xFF171C26, 0xFF211E1B
+    };
     private static final int MAX_PINNED_APPS = 6;
 
     public static final String[] AVAILABLE_WORLD_ZONES = new String[]{
@@ -533,5 +553,76 @@ public class TaktoPrefs {
         } catch (Exception e) {
             return 0;
         }
+    }
+
+    public static int getAccentColor(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_ACCENT_COLOR, ACCENT_COLORS[0]);
+    }
+
+    public static void setAccentColor(Context context, int color) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putInt(KEY_ACCENT_COLOR, color).apply();
+    }
+
+    public static int getSurfaceThemeIndex(Context context) {
+        int idx = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_SURFACE_THEME, 0);
+        return (idx >= 0 && idx < SURFACE_BGS.length) ? idx : 0;
+    }
+
+    public static void setSurfaceThemeIndex(Context context, int index) {
+        int safe = (index >= 0 && index < SURFACE_BGS.length) ? index : 0;
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putInt(KEY_SURFACE_THEME, safe).apply();
+    }
+
+    public static boolean isWallpaperBgEnabled(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_WALLPAPER_BG, false);
+    }
+
+    public static void setWallpaperBgEnabled(Context context, boolean enabled) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_WALLPAPER_BG, enabled).apply();
+    }
+
+    public static List<Integer> getWidgetIds(Context context) {
+        String raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_WIDGET_IDS, "");
+        List<Integer> list = new ArrayList<>();
+        if (raw != null && !raw.trim().isEmpty()) {
+            for (String p : raw.split(",")) {
+                try {
+                    list.add(Integer.parseInt(p.trim()));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return list;
+    }
+
+    public static void addWidgetId(Context context, int id) {
+        List<Integer> list = getWidgetIds(context);
+        if (!list.contains(id)) {
+            list.add(id);
+            saveWidgetIds(context, list);
+        }
+    }
+
+    public static void removeWidgetId(Context context, int id) {
+        List<Integer> list = getWidgetIds(context);
+        list.remove(Integer.valueOf(id));
+        saveWidgetIds(context, list);
+    }
+
+    private static void saveWidgetIds(Context context, List<Integer> list) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(list.get(i));
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_WIDGET_IDS, sb.toString()).apply();
     }
 }

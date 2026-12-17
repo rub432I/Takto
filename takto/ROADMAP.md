@@ -11,7 +11,7 @@
 - [x] **Back Button Fix:** Never exit Home Launcher on Back; clear active search/filter or snap back to center page.
 - [x] **Military DTG Clock (with seconds) + World Clock:** `DDHHMMSS MMM YY` live-ticking DTG format and configurable secondary timezone strip on Metro.
 - [x] **Weather, AQI & Meteorological Hero Card:** Replace `Today →` with live Open-Meteo temperature, condition, US AQI, PM2.5, humidity, wind, UV, and sunrise/sunset with local cache.
-- [ ] **Ratio-Style Onboarding Flow:** Multi-step interactive onboarding (welcome, permissions, SAF folder, default home, theme/accent, quick-launch selection) modeled directly after Blloc Ratio's walkthrough.
-- [ ] **Native Settings Screen:** Replace `AlertDialog` settings menus with a dedicated full-screen OLED `SettingsActivity` / sheet with categorized sections, toggles, and previews.
-- [ ] **Theme, Accent Color & Wallpaper Engine:** Selectable accent palettes (Ratio Yellow, Cyan, Emerald, Crimson, Pure White), OLED/Dark/Light surface modes, and custom wallpaper/blur/dimming controls.
-- [ ] **Android AppWidgets Host on Metro (Leftmost Page):** `AppWidgetHost` + `AppWidgetManager` integration allowing users to pin, resize, and remove standard Android widgets directly on the leftmost Metro page.
+- [x] **Ratio-Style Onboarding Flow:** Multi-step interactive onboarding (welcome, permissions, SAF folder, default home, theme/accent, quick-launch selection) modeled directly after Blloc Ratio's walkthrough.
+- [x] **Native Settings Screen:** Replace `AlertDialog` settings menus with a dedicated full-screen OLED `SettingsActivity` / sheet with categorized sections, toggles, and previews.
+- [x] **Theme, Accent Color & Wallpaper Engine:** Selectable accent palettes (Ratio Yellow, Cyan, Emerald, Crimson, Pure White), OLED/Dark/Light surface modes, and custom wallpaper/blur/dimming controls.
+- [x] **Android AppWidgets Host on Metro (Leftmost Page):** `AppWidgetHost` + `AppWidgetManager` integration allowing users to pin, resize, and remove standard Android widgets directly on the leftmost Metro page.

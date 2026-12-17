@@ -3,24 +3,37 @@ package com.takto.launcher.ui;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
 
 /**
- * Theme: Centralized Ratio-inspired OLED palette, typography scale (>= 12sp), and drawable factories.
+ * Theme: Centralized Ratio-inspired OLED palette, dynamic accent/surface/wallpaper support, and drawable factories.
  */
 public final class Theme {
 
     private Theme() {}
 
-    // Core OLED Monochrome + Single Neon Accent
+    // Core OLED Monochrome + Dynamic Accent & Surface
     public static final int BLACK = Color.BLACK;
-    public static final int CARD = Color.parseColor("#1C1C1E");
-    public static final int PILL = Color.parseColor("#242426");
+    public static int BG = Color.BLACK;
+    public static int CARD = Color.parseColor("#1C1C1E");
+    public static int PILL = Color.parseColor("#242426");
     public static final int BORDER = Color.parseColor("#2C2C2E");
-    public static final int ACCENT = Color.parseColor("#E8EE00");
+    public static int ACCENT = Color.parseColor("#E8EE00");
     public static final int WHITE = Color.WHITE;
     public static final int MUTED = Color.parseColor("#8E8E93");
     public static final int SUBTLE = Color.parseColor("#636366");
+
+    public static void applyFromPrefs(Context ctx) {
+        if (ctx == null) return;
+        ACCENT = TaktoPrefs.getAccentColor(ctx);
+        int surfaceIdx = TaktoPrefs.getSurfaceThemeIndex(ctx);
+        boolean wp = TaktoPrefs.isWallpaperBgEnabled(ctx);
+        BG = wp ? Color.parseColor("#99000000") : TaktoPrefs.SURFACE_BGS[surfaceIdx];
+        int baseCard = TaktoPrefs.SURFACE_CARDS[surfaceIdx];
+        CARD = wp ? Color.argb(215, Color.red(baseCard), Color.green(baseCard), Color.blue(baseCard)) : baseCard;
+        PILL = wp ? Color.parseColor("#CC242426") : Color.parseColor("#242426");
+    }
 
     // Readable typography scale (12sp minimum)
     public static final float TEXT_XS = 12f;

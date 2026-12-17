@@ -1,6 +1,10 @@
 package com.takto.launcher.ui;
 
 import android.app.AlertDialog;
+import android.appwidget.AppWidgetHost;
+import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -63,6 +67,11 @@ public class MetroDashboardView extends ScrollView {
         void onLaunchAgentInTermux(String rawCommand);
     }
 
+    public interface OnWidgetActionListener {
+        void onRequestAddWidget();
+        void onRemoveWidget(int appWidgetId);
+    }
+
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("EEEE, MMMM dd, yyyy", Locale.US);
     private SimpleDateFormat timeFormat;
 
@@ -106,10 +115,13 @@ public class MetroDashboardView extends ScrollView {
     private View converterTileView;
     private TextView terminalTitleView;
     private View terminalTileView;
+    private TextView widgetsTitleView;
+    private LinearLayout widgetsContainer;
     private TextView terminalOutputView;
     private final StringBuilder terminalLog = new StringBuilder("$ ready (agy / claude / local sh)");
     private OnTaskActionListener taskListener;
     private OnTerminalAgentListener terminalAgentListener;
+    private OnWidgetActionListener widgetActionListener;
     private BroadcastReceiver timeTickReceiver;
 
     // Focus Timer state
@@ -144,6 +156,82 @@ public class MetroDashboardView extends ScrollView {
 
     public void setOnTerminalAgentListener(OnTerminalAgentListener listener) {
         this.terminalAgentListener = listener;
+    }
+
+    public void setOnWidgetActionListener(OnWidgetActionListener listener) {
+        this.widgetActionListener = listener;
+    }
+
+    public void applyThemeSurface() {
+        setBackgroundColor(Theme.BG);
+        if (clockView != null) {
+            clockView.setTextColor(Theme.ACCENT);
+        }
+    }
+
+    public void refreshWidgets(AppWidgetManager mgr, AppWidgetHost host) {
+        if (widgetsContainer == null) return;
+        Context ctx = getContext();
+        widgetsContainer.removeAllViews();
+        List<Integer> ids = TaktoPrefs.getWidgetIds(ctx);
+        if (ids.isEmpty() || mgr == null || host == null) {
+            TextView empty = new TextView(ctx);
+            empty.setText("No widgets pinned. Tap + WIDGET above to add.");
+            empty.setTextSize(Theme.TEXT_XS);
+            empty.setTypeface(Typeface.MONOSPACE);
+            empty.setTextColor(Theme.MUTED);
+            widgetsContainer.addView(empty);
+            return;
+        }
+        for (final int widgetId : ids) {
+            AppWidgetProviderInfo info = mgr.getAppWidgetInfo(widgetId);
+            if (info == null) continue;
+            LinearLayout wrapper = new LinearLayout(ctx);
+            wrapper.setOrientation(LinearLayout.VERTICAL);
+            wrapper.setBackground(Theme.card(ctx));
+            int p = UiUtils.dpToPx(ctx, 10);
+            wrapper.setPadding(p, p, p, p);
+            LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            wLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 10));
+            wrapper.setLayoutParams(wLp);
+
+            LinearLayout bar = new LinearLayout(ctx);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = new TextView(ctx);
+            name.setText(info.loadLabel(ctx.getPackageManager()));
+            name.setTextSize(Theme.TEXT_XS);
+            name.setTypeface(TaktoFont.medium(ctx));
+            name.setTextColor(Theme.MUTED);
+            bar.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+            TextView rm = new TextView(ctx);
+            rm.setText("REMOVE");
+            rm.setTextSize(10);
+            rm.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            rm.setTextColor(Color.parseColor("#FF5555"));
+            rm.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (widgetActionListener != null) {
+                        widgetActionListener.onRemoveWidget(widgetId);
+                    }
+                }
+            });
+            bar.addView(rm);
+            wrapper.addView(bar);
+
+            try {
+                AppWidgetHostView hostView = host.createView(ctx, widgetId, info);
+                hostView.setAppWidget(widgetId, info);
+                int minH = Math.max(UiUtils.dpToPx(ctx, 90), info.minHeight);
+                wrapper.addView(hostView, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, minH));
+            } catch (Exception ignored) {
+            }
+            widgetsContainer.addView(wrapper);
+        }
     }
 
     private GradientDrawable createCardDrawable(String bgColor, String borderColor) {
@@ -635,6 +723,35 @@ public class MetroDashboardView extends ScrollView {
         contentLayout.addView(terminalTitleView);
         terminalTileView = createTerminalTile(ctx);
         contentLayout.addView(terminalTileView);
+
+        // 8. Android AppWidgets Host Section
+        LinearLayout widgetsHeader = new LinearLayout(ctx);
+        widgetsHeader.setOrientation(LinearLayout.HORIZONTAL);
+        widgetsHeader.setGravity(Gravity.CENTER_VERTICAL);
+        widgetsHeader.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
+
+        widgetsTitleView = new TextView(ctx);
+        widgetsTitleView.setText("Widgets");
+        widgetsTitleView.setTextSize(Theme.TEXT_MD);
+        widgetsTitleView.setTypeface(TaktoFont.bold(ctx));
+        widgetsTitleView.setTextColor(Theme.WHITE);
+        widgetsHeader.addView(widgetsTitleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        TextView addWidgetBtn = createUtilityChip("+ WIDGET", "#E8EE00");
+        addWidgetBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (widgetActionListener != null) {
+                    widgetActionListener.onRequestAddWidget();
+                }
+            }
+        });
+        widgetsHeader.addView(addWidgetBtn);
+        contentLayout.addView(widgetsHeader);
+
+        widgetsContainer = new LinearLayout(ctx);
+        widgetsContainer.setOrientation(LinearLayout.VERTICAL);
+        contentLayout.addView(widgetsContainer);
 
         applyTileVisibility();
         addView(contentLayout);
