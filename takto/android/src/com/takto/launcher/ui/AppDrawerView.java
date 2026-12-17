@@ -360,7 +360,9 @@ public class AppDrawerView extends ScrollView {
         for (String cat : order) {
             List<AppEntry> items = new ArrayList<>();
             for (AppEntry app : visibleApps) {
-                if (cat.equals(app.category)) {
+                String override = TaktoPrefs.getAppCategoryOverride(ctx, app.packageName);
+                String effectiveCat = override != null ? override : app.category;
+                if (cat.equals(effectiveCat)) {
                     items.add(app);
                 }
             }
@@ -579,6 +581,7 @@ public class AppDrawerView extends ScrollView {
         labels.add(isPinned ? "Unpin from Favorites" : "Pin to Favorites");
         labels.add("Monochrome Icons: " + (monochromeIcons ? "ON" : "OFF"));
         labels.add("Hide from Drawer");
+        labels.add("Move to Category");
         labels.add("App Info");
         labels.add("Uninstall");
 
@@ -613,10 +616,12 @@ public class AppDrawerView extends ScrollView {
                                 Toast.makeText(ctx, "Hid " + app.label + " (manage in Settings)", Toast.LENGTH_SHORT).show();
                                 renderCategories();
                             } else if (idx == 4) {
+                                showMoveCategoryDialog(app);
+                            } else if (idx == 5) {
                                 Intent infoIntent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                                 infoIntent.setData(Uri.parse("package:" + app.packageName));
                                 ctx.startActivity(infoIntent);
-                            } else if (idx == 5) {
+                            } else if (idx == 6) {
                                 Intent deleteIntent = new Intent(Intent.ACTION_DELETE);
                                 deleteIntent.setData(Uri.parse("package:" + app.packageName));
                                 ctx.startActivity(deleteIntent);
@@ -624,6 +629,30 @@ public class AppDrawerView extends ScrollView {
                         }
                     }
                 })
+                .show();
+    }
+
+    private void showMoveCategoryDialog(final AppEntry app) {
+        final Context ctx = getContext();
+        final String[] cats = new String[]{
+                "Essentials", "Productivity", "Social", "Media", "Games", "Other", "Reset to Default"
+        };
+        new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Move " + app.label)
+                .setItems(cats, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (which == cats.length - 1) {
+                            TaktoPrefs.setAppCategoryOverride(ctx, app.packageName, null);
+                            Toast.makeText(ctx, "Reset category for " + app.label, Toast.LENGTH_SHORT).show();
+                        } else {
+                            TaktoPrefs.setAppCategoryOverride(ctx, app.packageName, cats[which]);
+                            Toast.makeText(ctx, "Moved " + app.label + " -> " + cats[which], Toast.LENGTH_SHORT).show();
+                        }
+                        renderCategories();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 

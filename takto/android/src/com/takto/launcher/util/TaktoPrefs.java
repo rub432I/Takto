@@ -43,6 +43,7 @@ public class TaktoPrefs {
     private static final String KEY_MONTHLY_BUDGET = "monthly_budget";
     private static final String KEY_TILE_PREFIX = "tile_visible_";
     private static final String KEY_AUTO_LAUNCH_SINGLE = "auto_launch_single";
+    private static final String KEY_CAT_OVERRIDE_PREFIX = "app_cat_";
     private static final int MAX_PINNED_APPS = 6;
 
     public static String getClockMode(Context context) {
@@ -256,6 +257,23 @@ public class TaktoPrefs {
     public static void setAutoLaunchSingleMatch(Context context, boolean enabled) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_AUTO_LAUNCH_SINGLE, enabled).apply();
+    }
+
+    public static String getAppCategoryOverride(Context context, String packageName) {
+        if (packageName == null) return null;
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_CAT_OVERRIDE_PREFIX + packageName, null);
+    }
+
+    public static void setAppCategoryOverride(Context context, String packageName, String category) {
+        if (packageName == null || packageName.isEmpty()) return;
+        SharedPreferences.Editor editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit();
+        if (category == null || category.isEmpty()) {
+            editor.remove(KEY_CAT_OVERRIDE_PREFIX + packageName);
+        } else {
+            editor.putString(KEY_CAT_OVERRIDE_PREFIX + packageName, category);
+        }
+        editor.apply();
     }
 
     public static String formatExpenseBreakdown(double weekTotal, double monthTotal, double monthlyBudget) {
