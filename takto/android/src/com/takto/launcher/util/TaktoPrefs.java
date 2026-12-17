@@ -42,6 +42,7 @@ public class TaktoPrefs {
     private static final String KEY_HIDDEN_APPS = "hidden_apps";
     private static final String KEY_MONTHLY_BUDGET = "monthly_budget";
     private static final String KEY_TILE_PREFIX = "tile_visible_";
+    private static final String KEY_AUTO_LAUNCH_SINGLE = "auto_launch_single";
     private static final int MAX_PINNED_APPS = 6;
 
     public static String getClockMode(Context context) {
@@ -245,6 +246,16 @@ public class TaktoPrefs {
         if (tileKey == null) return;
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_TILE_PREFIX + tileKey, visible).apply();
+    }
+
+    public static boolean isAutoLaunchSingleMatch(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_AUTO_LAUNCH_SINGLE, false);
+    }
+
+    public static void setAutoLaunchSingleMatch(Context context, boolean enabled) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_AUTO_LAUNCH_SINGLE, enabled).apply();
     }
 
     public static String formatExpenseBreakdown(double weekTotal, double monthTotal, double monthlyBudget) {

@@ -8,6 +8,7 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.Scroller;
+import com.takto.launcher.util.UiUtils;
 
 /**
  * TaktoPager: Robust zero-dependency horizontal matrix pager.
@@ -18,6 +19,10 @@ public class TaktoPager extends ViewGroup {
 
     public interface OnPageChangeListener {
         void onPageSelected(int pageIndex);
+    }
+
+    public interface OnSwipeDownListener {
+        void onSwipeDown();
     }
 
     private final Scroller scroller;
@@ -31,6 +36,7 @@ public class TaktoPager extends ViewGroup {
     private boolean isBeingDragged = false;
     private int currentPage = 1;
     private OnPageChangeListener pageChangeListener;
+    private OnSwipeDownListener swipeDownListener;
 
     public TaktoPager(Context context) {
         super(context);
@@ -42,6 +48,10 @@ public class TaktoPager extends ViewGroup {
 
     public void setOnPageChangeListener(OnPageChangeListener listener) {
         this.pageChangeListener = listener;
+    }
+
+    public void setOnSwipeDownListener(OnSwipeDownListener listener) {
+        this.swipeDownListener = listener;
     }
 
     public int getCurrentPage() {
@@ -115,6 +125,15 @@ public class TaktoPager extends ViewGroup {
 
             case MotionEvent.ACTION_CANCEL:
             case MotionEvent.ACTION_UP:
+                if (!isBeingDragged && swipeDownListener != null) {
+                    float totalDy = ev.getY() - downY;
+                    float totalDx = Math.abs(ev.getX() - downX);
+                    View activeChild = getChildAt(currentPage);
+                    boolean atTop = activeChild == null || !activeChild.canScrollVertically(-1);
+                    if (atTop && totalDy > UiUtils.dpToPx(getContext(), 90) && totalDy > totalDx * 1.6f) {
+                        swipeDownListener.onSwipeDown();
+                    }
+                }
                 isBeingDragged = false;
                 if (velocityTracker != null) {
                     velocityTracker.recycle();

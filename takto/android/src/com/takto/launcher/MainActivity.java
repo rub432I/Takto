@@ -191,6 +191,13 @@ public class MainActivity extends Activity {
             }
         });
 
+        pager.setOnSwipeDownListener(new TaktoPager.OnSwipeDownListener() {
+            @Override
+            public void onSwipeDown() {
+                expandNotificationShade();
+            }
+        });
+
         metroView.setOnTaskActionListener(new MetroDashboardView.OnTaskActionListener() {
             @Override
             public void onTaskToggled(final long taskId, final String content, final boolean isDone) {
@@ -237,6 +244,14 @@ public class MainActivity extends Activity {
             }
         });
 
+        drawerView.setOnAppLaunchedListener(new AppDrawerView.OnAppLaunchedListener() {
+            @Override
+            public void onAppLaunched(AppDrawerView.AppEntry app) {
+                bottomBar.clearInput();
+                drawerView.filter("");
+            }
+        });
+
         bottomBar.setOnBottomActionListener(new BottomBarView.OnBottomActionListener() {
             @Override
             public void onCaptureEntry(final String type, final String content) {
@@ -271,6 +286,19 @@ public class MainActivity extends Activity {
             @Override
             public void onFilterApps(String query) {
                 drawerView.filter(query);
+                if (TaktoPrefs.isAutoLaunchSingleMatch(MainActivity.this)
+                        && query != null && !query.trim().isEmpty()
+                        && drawerView.getMatchingAppsCount() == 1) {
+                    AppDrawerView.AppEntry match = drawerView.getTopMatch();
+                    if (match != null) {
+                        Intent intent = getPackageManager().getLaunchIntentForPackage(match.packageName);
+                        if (intent != null) {
+                            startActivity(intent);
+                            bottomBar.clearInput();
+                            drawerView.filter("");
+                        }
+                    }
+                }
             }
 
             @Override
@@ -381,11 +409,13 @@ public class MainActivity extends Activity {
 
         int hiddenCount = TaktoPrefs.getHiddenApps(this).size();
         String notifStatus = TaktoNotificationService.isNotificationAccessEnabled(this) ? "ON" : "OFF";
+        String autoLaunchStatus = TaktoPrefs.isAutoLaunchSingleMatch(this) ? "ON" : "OFF";
         String[] items = safUri != null
                 ? new String[]{
                         "Sync Logseq Journal Now",
                         "Clock Format: " + TaktoPrefs.getClockModeLabel(this),
                         "Metro Tiles",
+                        "Auto-Launch Single Match: " + autoLaunchStatus,
                         "Notification Access: " + notifStatus,
                         "Hidden Apps (" + hiddenCount + ")",
                         "Change Logseq Folder (SAF)",
@@ -395,6 +425,7 @@ public class MainActivity extends Activity {
                         "Sync Logseq Journal Now",
                         "Clock Format: " + TaktoPrefs.getClockModeLabel(this),
                         "Metro Tiles",
+                        "Auto-Launch Single Match: " + autoLaunchStatus,
                         "Notification Access: " + notifStatus,
                         "Hidden Apps (" + hiddenCount + ")",
                         "Connect Logseq Folder (SAF)"
@@ -412,15 +443,21 @@ public class MainActivity extends Activity {
                         } else if (which == 2) {
                             showMetroTilesDialog();
                         } else if (which == 3) {
+                            boolean next = !TaktoPrefs.isAutoLaunchSingleMatch(MainActivity.this);
+                            TaktoPrefs.setAutoLaunchSingleMatch(MainActivity.this, next);
+                            Toast.makeText(MainActivity.this,
+                                    "Auto-Launch Single Match: " + (next ? "ON" : "OFF"),
+                                    Toast.LENGTH_SHORT).show();
+                        } else if (which == 4) {
                             try {
                                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                             } catch (Exception ignored) {
                             }
-                        } else if (which == 4) {
-                            showHiddenAppsDialog();
                         } else if (which == 5) {
+                            showHiddenAppsDialog();
+                        } else if (which == 6) {
                             requestSafDirectoryAccess();
-                        } else if (which == 6 && safUri != null) {
+                        } else if (which == 7 && safUri != null) {
                             try {
                                 int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
                                 getContentResolver().releasePersistableUriPermission(safUri, flags);
@@ -434,6 +471,17 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Close", null)
                 .show();
+    }
+
+    private void expandNotificationShade() {
+        try {
+            Object sbService = getSystemService("statusbar");
+            if (sbService != null) {
+                Class<?> sbManager = Class.forName("android.app.StatusBarManager");
+                sbManager.getMethod("expandNotificationsPanel").invoke(sbService);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void showMetroTilesDialog() {

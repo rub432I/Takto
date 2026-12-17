@@ -57,6 +57,10 @@ public class AppDrawerView extends ScrollView {
         void onPinnedAppsChanged();
     }
 
+    public interface OnAppLaunchedListener {
+        void onAppLaunched(AppEntry app);
+    }
+
     public static class AppEntry {
         public String label;
         public String packageName;
@@ -65,6 +69,7 @@ public class AppDrawerView extends ScrollView {
     }
 
     private OnAppPinChangeListener pinChangeListener;
+    private OnAppLaunchedListener appLaunchedListener;
     private final List<AppEntry> allApps = new ArrayList<>();
     private final LruCache<String, Drawable> iconCache = new LruCache<>(96);
     private final ColorMatrixColorFilter monoFilter;
@@ -88,6 +93,10 @@ public class AppDrawerView extends ScrollView {
 
     public void setOnAppPinChangeListener(OnAppPinChangeListener listener) {
         this.pinChangeListener = listener;
+    }
+
+    public void setOnAppLaunchedListener(OnAppLaunchedListener listener) {
+        this.appLaunchedListener = listener;
     }
 
     private void init() {
@@ -260,6 +269,20 @@ public class AppDrawerView extends ScrollView {
     public void filter(String query) {
         this.currentQuery = query != null ? query.trim().toLowerCase(Locale.US) : "";
         renderCategories();
+    }
+
+    public int getMatchingAppsCount() {
+        if (currentQuery.isEmpty()) return 0;
+        Context ctx = getContext();
+        int count = 0;
+        for (AppEntry app : allApps) {
+            if (TaktoPrefs.isAppHidden(ctx, app.packageName)) continue;
+            if (app.label.toLowerCase(Locale.US).contains(currentQuery)
+                    || app.packageName.toLowerCase(Locale.US).contains(currentQuery)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public AppEntry getTopMatch() {
@@ -503,6 +526,9 @@ public class AppDrawerView extends ScrollView {
                 Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(app.packageName);
                 if (launch != null) {
                     ctx.startActivity(launch);
+                    if (appLaunchedListener != null) {
+                        appLaunchedListener.onAppLaunched(app);
+                    }
                 }
             }
         });
