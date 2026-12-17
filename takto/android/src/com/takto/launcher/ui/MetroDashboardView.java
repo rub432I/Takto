@@ -227,6 +227,24 @@ public class MetroDashboardView extends ScrollView {
             });
             notifContainer.addView(row);
         }
+
+        if (items.size() > 0) {
+            TextView clearAll = new TextView(ctx);
+            clearAll.setText("CLEAR ALL (" + items.size() + ")");
+            clearAll.setTextSize(Theme.TEXT_XS);
+            clearAll.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            clearAll.setTextColor(Theme.ACCENT);
+            clearAll.setGravity(Gravity.END);
+            clearAll.setPadding(0, UiUtils.dpToPx(ctx, 6), 0, 0);
+            clearAll.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    TaktoNotificationService.dismissAllNotifications();
+                    Toast.makeText(ctx, "Cleared notifications", Toast.LENGTH_SHORT).show();
+                }
+            });
+            notifContainer.addView(clearAll);
+        }
     }
 
     public void refreshClockFormat() {

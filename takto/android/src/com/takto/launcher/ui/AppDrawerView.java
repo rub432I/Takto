@@ -27,6 +27,7 @@ import android.util.LruCache;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -371,12 +372,47 @@ public class AppDrawerView extends ScrollView {
             }
         }
 
-        for (Map.Entry<String, List<AppEntry>> sec : grouped.entrySet()) {
-            addCategorySection(ctx, sec.getKey(), sec.getValue(), true);
+        if (!grouped.isEmpty()) {
+            HorizontalScrollView jumpScroll = new HorizontalScrollView(ctx);
+            jumpScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout jumpRow = new LinearLayout(ctx);
+            jumpRow.setOrientation(LinearLayout.HORIZONTAL);
+            jumpRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+            final Map<String, View> sectionHeaders = new LinkedHashMap<>();
+            for (final String key : grouped.keySet()) {
+                TextView pill = new TextView(ctx);
+                pill.setText(key);
+                pill.setTextSize(Theme.TEXT_XS);
+                pill.setTypeface(TaktoFont.medium(ctx));
+                pill.setTextColor(Theme.WHITE);
+                pill.setBackground(Theme.pill(ctx, false));
+                pill.setPadding(UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 5));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, 0, UiUtils.dpToPx(ctx, 6), 0);
+                pill.setLayoutParams(lp);
+                pill.setOnClickListener(new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        View target = sectionHeaders.get(key);
+                        if (target != null) {
+                            smoothScrollTo(0, target.getTop());
+                        }
+                    }
+                });
+                jumpRow.addView(pill);
+            }
+            jumpScroll.addView(jumpRow);
+            categoriesContainer.addView(jumpScroll);
+
+            for (Map.Entry<String, List<AppEntry>> sec : grouped.entrySet()) {
+                View header = addCategorySection(ctx, sec.getKey(), sec.getValue(), true);
+                sectionHeaders.put(sec.getKey(), header);
+            }
         }
     }
 
-    private void addCategorySection(final Context ctx, final String title, List<AppEntry> apps, boolean collapsible) {
+    private View addCategorySection(final Context ctx, final String title, List<AppEntry> apps, boolean collapsible) {
         long totalMins = 0;
         for (AppEntry a : apps) totalMins += a.usageMinutes;
 
@@ -441,6 +477,7 @@ public class AppDrawerView extends ScrollView {
 
         categoriesContainer.addView(headerRow);
         categoriesContainer.addView(gridHolder);
+        return headerRow;
     }
 
     private View createAppTile(final Context ctx, final AppEntry app) {

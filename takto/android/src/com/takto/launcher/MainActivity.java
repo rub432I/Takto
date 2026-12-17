@@ -140,6 +140,16 @@ public class MainActivity extends Activity {
 
         refreshAllViews();
         checkStorageAccess();
+
+        if (!TaktoPrefs.isFirstRunDone(this)) {
+            TaktoPrefs.setFirstRunDone(this, true);
+            rootLayout.post(new Runnable() {
+                @Override
+                public void run() {
+                    showSetupAndHelpDialog();
+                }
+            });
+        }
     }
 
     private void checkStorageAccess() {
@@ -342,6 +352,11 @@ public class MainActivity extends Activity {
                 }
                 metroView.executeTerminalCommand(command);
             }
+
+            @Override
+            public void onOpenHelp() {
+                showSetupAndHelpDialog();
+            }
         });
 
         TaktoNotificationService.setOnNotificationsChangedListener(new TaktoNotificationService.OnNotificationsChangedListener() {
@@ -442,6 +457,7 @@ public class MainActivity extends Activity {
                         "Notification Access: " + notifStatus,
                         "Hidden Apps (" + hiddenCount + ")",
                         "Backup & Restore",
+                        "Setup & Help (?)",
                         "Change Logseq Folder (SAF)",
                         "Unlink Logseq SAF Folder"
                 }
@@ -453,6 +469,7 @@ public class MainActivity extends Activity {
                         "Notification Access: " + notifStatus,
                         "Hidden Apps (" + hiddenCount + ")",
                         "Backup & Restore",
+                        "Setup & Help (?)",
                         "Connect Logseq Folder (SAF)"
                 };
 
@@ -483,8 +500,10 @@ public class MainActivity extends Activity {
                         } else if (which == 6) {
                             showBackupRestoreDialog();
                         } else if (which == 7) {
+                            showSetupAndHelpDialog();
+                        } else if (which == 8) {
                             requestSafDirectoryAccess();
-                        } else if (which == 8 && safUri != null) {
+                        } else if (which == 9 && safUri != null) {
                             try {
                                 int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
                                 getContentResolver().releasePersistableUriPermission(safUri, flags);
@@ -497,6 +516,56 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showSetupAndHelpDialog() {
+        String safState = LogseqSync.getStorageStatus(this) == LogseqSync.StorageStatus.SAF_CONFIGURED ? "OK" : "OPTIONAL";
+        String notifState = TaktoNotificationService.isNotificationAccessEnabled(this) ? "OK" : "OFF";
+        String termuxState = TermuxBridge.isTermuxInstalled(this)
+                ? (TermuxBridge.hasRunCommandPermission(this) ? "OK" : "NEEDS PERM")
+                : "NOT INSTALLED";
+
+        String msg = "PERMISSIONS & INTEGRATIONS\n"
+                + "• Logseq SAF Folder: " + safState + "\n"
+                + "• Notification Access: " + notifState + "\n"
+                + "• Termux Agent Bridge: " + termuxState + "\n\n"
+                + "UNIVERSAL BAR SYNTAX\n"
+                + "• j <note>      Log journal note\n"
+                + "• t <task>      Add TODO task\n"
+                + "• $ <amt> #tag  Log expense\n"
+                + "• 25 * 40       Offline calculator\n"
+                + "• agy [prompt]  Launch Antigravity CLI\n"
+                + "• claude [msg]  Launch Claude Code\n"
+                + "• > <cmd>       Run local shell command\n"
+                + "• ? or help     Show this guide\n\n"
+                + "GESTURES\n"
+                + "• Swipe left/right: Metro ↔ Thread ↔ Apps\n"
+                + "• Swipe down (at top): Notification shade\n"
+                + "• Long-press app: Pin, Hide, Category, Shortcuts";
+
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("TAKTO // SETUP & CHEAT SHEET")
+                .setMessage(msg)
+                .setPositiveButton("Set Default Home", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                })
+                .setNeutralButton("Notification Access", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                })
+                .setNegativeButton("Done", null)
                 .show();
     }
 
@@ -842,6 +911,7 @@ public class MainActivity extends Activity {
         super.onResume();
         refreshAllViews();
         checkStorageAccess();
+
         syncFromLogseqAsync(false);
         if (metroView != null) {
             metroView.refreshNotifications();

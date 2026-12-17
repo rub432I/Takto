@@ -84,6 +84,18 @@ public class TaktoNotificationService extends NotificationListenerService {
         }
     }
 
+    public static void dismissAllNotifications() {
+        TaktoNotificationService svc = instance;
+        if (svc != null) {
+            try {
+                for (NotifItem item : activeItems) {
+                    svc.cancelNotification(item.key);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();

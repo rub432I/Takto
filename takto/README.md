@@ -66,6 +66,9 @@ The persistent bottom bar inspects trimmed input to route commands:
 | `t <text>` | Task Stream | Appends `- TODO <text>` with block UUID to Logseq and SQLite |
 | `$ <amount> [memo]` | Expense Stream | Parses amount, saves numeric value, appends `- #expense ...` |
 | `25 * 40 + 12` | Math Evaluator | Real-time offline calculation preview; press `=` to commit |
+| `agy [prompt]` / `claude [msg]` | Termux Agent | Dispatches interactive `agy` / `claude` session to Termux |
+| `> <cmd>` | Terminal | Runs local shell command in the Metro Terminal tile |
+| `?` or `help` | Setup & Help | Opens permissions status and syntax cheat sheet |
 | `<app name>` | App Filter | Filters installed applications in real time; press launch |
 
 ---
@@ -76,7 +79,7 @@ The persistent bottom bar inspects trimmed input to route commands:
 ```bash
 bash tools/test_takto.sh
 ```
-Compiles and runs 50 deterministic assertions testing arithmetic evaluation, expense amount parsing, prefix routing, production Logseq file appending, status updates, multi-day file isolation, and substring disambiguation.
+Compiles and runs 113 deterministic assertions testing arithmetic evaluation, expense amount parsing, prefix routing, production Logseq file appending, status updates, multi-day file isolation, substring disambiguation, unit conversion, budget formatting, CSV escaping, and Termux command escaping.
 
 ### Building Signed APK in Termux
 ```bash

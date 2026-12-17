@@ -29,6 +29,7 @@ public class BottomBarView extends LinearLayout {
         void onLaunchTopMatch();
         void onOpenSettings();
         void onRunTerminalCommand(String command);
+        void onOpenHelp();
     }
 
     private TextView modeIndicator;
@@ -210,8 +211,14 @@ public class BottomBarView extends LinearLayout {
             return;
         }
 
-        // Check trimmed prefixes
-        if (trimmed.startsWith("j ") || trimmed.startsWith("j\t") || trimmed.equals("j")) {
+        if (trimmed.equals("?") || trimmed.equalsIgnoreCase("help")) {
+            updatePrefixPills("");
+            modeIndicator.setText("HELP");
+            modeIndicator.setTextColor(Theme.ACCENT);
+            actionButton.setText("?");
+            actionButton.setBackground(createButtonDrawable(true));
+            if (listener != null) listener.onFilterApps("");
+        } else if (trimmed.startsWith("j ") || trimmed.startsWith("j\t") || trimmed.equals("j")) {
             updatePrefixPills("journal");
             modeIndicator.setText("LOG");
             modeIndicator.setTextColor(Theme.ACCENT);
@@ -278,7 +285,12 @@ public class BottomBarView extends LinearLayout {
             return;
         }
 
-        if (trimmed.startsWith("j ") || trimmed.startsWith("j\t")) {
+        if (trimmed.equals("?") || trimmed.equalsIgnoreCase("help")) {
+            if (listener != null) {
+                listener.onOpenHelp();
+                clearInput();
+            }
+        } else if (trimmed.startsWith("j ") || trimmed.startsWith("j\t")) {
             String content = trimmed.substring(2).trim();
             if (!content.isEmpty() && listener != null) {
                 listener.onCaptureEntry("journal", content);

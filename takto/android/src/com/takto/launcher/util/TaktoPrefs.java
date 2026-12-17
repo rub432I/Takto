@@ -45,6 +45,7 @@ public class TaktoPrefs {
     private static final String KEY_TILE_PREFIX = "tile_visible_";
     private static final String KEY_AUTO_LAUNCH_SINGLE = "auto_launch_single";
     private static final String KEY_CAT_OVERRIDE_PREFIX = "app_cat_";
+    private static final String KEY_FIRST_RUN_DONE = "first_run_done";
     private static final int MAX_PINNED_APPS = 6;
 
     public static String getClockMode(Context context) {
@@ -275,6 +276,16 @@ public class TaktoPrefs {
             editor.putString(KEY_CAT_OVERRIDE_PREFIX + packageName, category);
         }
         editor.apply();
+    }
+
+    public static boolean isFirstRunDone(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_FIRST_RUN_DONE, false);
+    }
+
+    public static void setFirstRunDone(Context context, boolean done) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_FIRST_RUN_DONE, done).apply();
     }
 
     public static String formatExpenseBreakdown(double weekTotal, double monthTotal, double monthlyBudget) {
