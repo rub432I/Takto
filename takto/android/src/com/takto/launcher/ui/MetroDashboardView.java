@@ -39,6 +39,7 @@ import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.TermuxBridge;
 import com.takto.launcher.util.UiUtils;
 import com.takto.launcher.util.UnitConverter;
+import com.takto.launcher.util.WeatherService;
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -67,6 +68,9 @@ public class MetroDashboardView extends ScrollView {
 
     private TextView clockView;
     private TextView dateView;
+    private TextView weatherPrimaryView;
+    private TextView weatherMetaView;
+    private WeatherService.WeatherData cachedWeather;
     private TextView worldClockView;
     private boolean dtgTickerActive = false;
     private final Runnable clockSecondsRunnable = new Runnable() {
@@ -448,20 +452,37 @@ public class MetroDashboardView extends ScrollView {
         LinearLayout heroLeft = new LinearLayout(ctx);
         heroLeft.setOrientation(LinearLayout.VERTICAL);
 
-        TextView todayTitle = new TextView(ctx);
-        todayTitle.setText("Today →");
-        todayTitle.setTextSize(22);
-        todayTitle.setTypeface(TaktoFont.bold(ctx));
-        todayTitle.setTextColor(UiUtils.COLOR_WHITE);
-        heroLeft.addView(todayTitle);
+        cachedWeather = TaktoPrefs.loadWeatherCache(ctx);
+
+        weatherPrimaryView = new TextView(ctx);
+        weatherPrimaryView.setText(WeatherService.formatHeroPrimary(cachedWeather));
+        weatherPrimaryView.setTextSize(19);
+        weatherPrimaryView.setTypeface(TaktoFont.bold(ctx));
+        weatherPrimaryView.setTextColor(UiUtils.COLOR_WHITE);
+        heroLeft.addView(weatherPrimaryView);
+
+        weatherMetaView = new TextView(ctx);
+        weatherMetaView.setText(WeatherService.formatHeroMeta(cachedWeather));
+        weatherMetaView.setTextSize(10);
+        weatherMetaView.setTypeface(Typeface.MONOSPACE);
+        weatherMetaView.setTextColor(Theme.ACCENT);
+        weatherMetaView.setPadding(0, UiUtils.dpToPx(ctx, 2), 0, 0);
+        heroLeft.addView(weatherMetaView);
 
         dateView = new TextView(ctx);
         dateView.setText(dateFormat.format(new Date()));
-        dateView.setTextSize(12);
+        dateView.setTextSize(11);
         dateView.setTypeface(TaktoFont.medium(ctx));
         dateView.setTextColor(UiUtils.COLOR_MUTED);
         dateView.setPadding(0, UiUtils.dpToPx(ctx, 2), 0, 0);
         heroLeft.addView(dateView);
+
+        heroLeft.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showWeatherDialog();
+            }
+        });
 
         heroCard.addView(heroLeft, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
@@ -950,6 +971,73 @@ public class MetroDashboardView extends ScrollView {
         updateTimeDisplay();
         syncDtgTicker();
         refreshDeviceStatus();
+        maybeRefreshWeather(false);
+    }
+
+    private void maybeRefreshWeather(boolean force) {
+        final Context ctx = getContext();
+        long now = System.currentTimeMillis();
+        if (!force && cachedWeather != null && (now - cachedWeather.updatedAtMs) < 30 * 60 * 1000L) {
+            return;
+        }
+        String city = TaktoPrefs.getWeatherLocationName(ctx);
+        double lat = TaktoPrefs.getWeatherLat(ctx);
+        double lon = TaktoPrefs.getWeatherLon(ctx);
+        WeatherService.fetchWeatherAsync(ctx, lat, lon, city, new WeatherService.WeatherCallback() {
+            @Override
+            public void onWeatherResult(WeatherService.WeatherData data, String error) {
+                if (data != null) {
+                    cachedWeather = data;
+                    if (weatherPrimaryView != null) {
+                        weatherPrimaryView.setText(WeatherService.formatHeroPrimary(data));
+                    }
+                    if (weatherMetaView != null) {
+                        weatherMetaView.setText(WeatherService.formatHeroMeta(data));
+                    }
+                }
+            }
+        });
+    }
+
+    private void showWeatherDialog() {
+        final Context ctx = getContext();
+        String title = "Weather & AQI // " + TaktoPrefs.getWeatherLocationName(ctx);
+        new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle(title)
+                .setMessage(WeatherService.formatFullDetails(cachedWeather))
+                .setPositiveButton("Refresh", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        Toast.makeText(ctx, "Refreshing weather...", Toast.LENGTH_SHORT).show();
+                        maybeRefreshWeather(true);
+                    }
+                })
+                .setNeutralButton("Set City", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        showCityPickerDialog();
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showCityPickerDialog() {
+        final Context ctx = getContext();
+        new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Select Weather City")
+                .setItems(WeatherService.CITY_NAMES, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        TaktoPrefs.setWeatherLocation(ctx,
+                                WeatherService.CITY_NAMES[which],
+                                WeatherService.CITY_LATS[which],
+                                WeatherService.CITY_LONS[which]);
+                        maybeRefreshWeather(true);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     @Override

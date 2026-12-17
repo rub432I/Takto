@@ -8,6 +8,7 @@ import com.takto.launcher.util.MathEvaluator;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.TermuxBridge;
 import com.takto.launcher.util.UnitConverter;
+import com.takto.launcher.util.WeatherService;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -42,6 +43,7 @@ public class TaktoEngineTest {
         testTagAndCsvHelpers();
         testTermuxBridge();
         testDtgAndWorldClock();
+        testWeatherFormatting();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -425,6 +427,17 @@ public class TaktoEngineTest {
         assertEquals("UTC 05:32  ·  TYO 14:32",
                 TaktoPrefs.formatWorldClocks(ts, zones),
                 "WorldClock: UTC and TYO");
+    }
+
+    private static void testWeatherFormatting() {
+        assertEquals("Clear", WeatherService.weatherCodeToLabel(0), "Weather: code 0 Clear");
+        assertEquals("Rain", WeatherService.weatherCodeToLabel(63), "Weather: code 63 Rain");
+        assertEquals("Good", WeatherService.aqiCategory(38), "AQI: 38 Good");
+        assertEquals("Mod", WeatherService.aqiCategory(85), "AQI: 85 Mod");
+        WeatherService.WeatherData sample = new WeatherService.WeatherData(
+                "Dhaka", 26.4, 27.0, 62, 11.2, 0, 44, 12.1, 6.5, "2026-12-18T06:35", "2026-12-18T17:15", 1000L);
+        assertEquals("26°C · Clear", WeatherService.formatHeroPrimary(sample), "Weather: hero primary");
+        assertEquals("AQI 44 (Good) · HUM 62% · 11 km/h", WeatherService.formatHeroMeta(sample), "Weather: hero meta");
     }
 
     private static List<String> readLines(File file) throws Exception {

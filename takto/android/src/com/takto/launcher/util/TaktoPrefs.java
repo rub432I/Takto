@@ -48,6 +48,10 @@ public class TaktoPrefs {
     private static final String KEY_CAT_OVERRIDE_PREFIX = "app_cat_";
     private static final String KEY_FIRST_RUN_DONE = "first_run_done";
     private static final String KEY_WORLD_CLOCK_ZONES = "world_clock_zones";
+    private static final String KEY_WEATHER_NAME = "weather_loc_name";
+    private static final String KEY_WEATHER_LAT = "weather_lat";
+    private static final String KEY_WEATHER_LON = "weather_lon";
+    private static final String KEY_WEATHER_CACHE = "weather_cache";
     private static final int MAX_PINNED_APPS = 6;
 
     public static final String[] AVAILABLE_WORLD_ZONES = new String[]{
@@ -366,6 +370,75 @@ public class TaktoPrefs {
     public static void setFirstRunDone(Context context, boolean done) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_FIRST_RUN_DONE, done).apply();
+    }
+
+    public static String getWeatherLocationName(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_WEATHER_NAME, "Dhaka");
+    }
+
+    public static double getWeatherLat(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getFloat(KEY_WEATHER_LAT, 23.8103f);
+    }
+
+    public static double getWeatherLon(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getFloat(KEY_WEATHER_LON, 90.4125f);
+    }
+
+    public static void setWeatherLocation(Context context, String name, double lat, double lon) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putString(KEY_WEATHER_NAME, name)
+                .putFloat(KEY_WEATHER_LAT, (float) lat)
+                .putFloat(KEY_WEATHER_LON, (float) lon)
+                .apply();
+    }
+
+    public static void saveWeatherCache(Context context, WeatherService.WeatherData d) {
+        if (d == null) return;
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("loc", d.locationName);
+            obj.put("tempC", d.tempC);
+            obj.put("feelsC", d.feelsLikeC);
+            obj.put("hum", d.humidityPct);
+            obj.put("wind", d.windKmh);
+            obj.put("code", d.weatherCode);
+            obj.put("aqi", d.aqiUs);
+            obj.put("pm25", d.pm25);
+            obj.put("uv", d.uvMax);
+            obj.put("sr", d.sunrise);
+            obj.put("ss", d.sunset);
+            obj.put("ts", d.updatedAtMs);
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit().putString(KEY_WEATHER_CACHE, obj.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static WeatherService.WeatherData loadWeatherCache(Context context) {
+        String raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_WEATHER_CACHE, null);
+        if (raw == null || raw.isEmpty()) return null;
+        try {
+            JSONObject obj = new JSONObject(raw);
+            return new WeatherService.WeatherData(
+                    obj.optString("loc", "Dhaka"),
+                    obj.optDouble("tempC", 0.0),
+                    obj.optDouble("feelsC", 0.0),
+                    obj.optInt("hum", 0),
+                    obj.optDouble("wind", 0.0),
+                    obj.optInt("code", 0),
+                    obj.optInt("aqi", -1),
+                    obj.optDouble("pm25", 0.0),
+                    obj.optDouble("uv", 0.0),
+                    obj.optString("sr", ""),
+                    obj.optString("ss", ""),
+                    obj.optLong("ts", 0L));
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public static String formatExpenseBreakdown(double weekTotal, double monthTotal, double monthlyBudget) {
