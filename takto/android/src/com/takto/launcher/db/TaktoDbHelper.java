@@ -6,11 +6,22 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import com.takto.launcher.util.LogseqSync;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileWriter;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -490,5 +501,109 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
             }
         }
         return null;
+    }
+
+    private static final Pattern TAG_PATTERN = Pattern.compile("#([A-Za-z0-9_/-]+)");
+
+    public static String extractPrimaryTag(String content) {
+        if (content == null || content.trim().isEmpty()) {
+            return "untagged";
+        }
+        Matcher m = TAG_PATTERN.matcher(content);
+        while (m.find()) {
+            String tag = m.group(1).toLowerCase(Locale.US);
+            if (!"expense".equals(tag)) {
+                return "#" + tag;
+            }
+        }
+        return "untagged";
+    }
+
+    public static String formatCsvRow(long id, long timestamp, String type, String status, double numericValue, String content) {
+        String isoTime = Instant.ofEpochMilli(timestamp)
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        return id + ","
+                + csvEscape(isoTime) + ","
+                + csvEscape(type) + ","
+                + csvEscape(status) + ","
+                + String.format(Locale.US, "%.2f", numericValue) + ","
+                + csvEscape(content);
+    }
+
+    private static String csvEscape(String raw) {
+        if (raw == null) return "\"\"";
+        String escaped = raw.replace("\"", "\"\"");
+        return "\"" + escaped + "\"";
+    }
+
+    public List<Map.Entry<String, Double>> getMonthlyExpenseTagBreakdown() {
+        ZoneId zone = ZoneId.systemDefault();
+        long startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli();
+        Map<String, Double> totals = new HashMap<>();
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor c = db.rawQuery(
+                "SELECT " + COL_CONTENT + ", " + COL_NUMERIC_VALUE + " FROM " + TABLE_ENTRIES
+                        + " WHERE " + COL_TIMESTAMP + " >= ? AND " + COL_TYPE + " = 'expense'",
+                new String[]{String.valueOf(startOfMonth)});
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    String content = c.getString(0);
+                    double val = c.getDouble(1);
+                    String tag = extractPrimaryTag(content);
+                    Double cur = totals.get(tag);
+                    totals.put(tag, (cur == null ? 0.0 : cur) + val);
+                }
+            } finally {
+                c.close();
+            }
+        }
+        List<Map.Entry<String, Double>> sorted = new ArrayList<>();
+        for (Map.Entry<String, Double> e : totals.entrySet()) {
+            sorted.add(new AbstractMap.SimpleEntry<>(e.getKey(), e.getValue()));
+        }
+        Collections.sort(sorted, new Comparator<Map.Entry<String, Double>>() {
+            @Override
+            public int compare(Map.Entry<String, Double> a, Map.Entry<String, Double> b) {
+                return Double.compare(b.getValue(), a.getValue());
+            }
+        });
+        return sorted;
+    }
+
+    public int exportEntriesToCsv(File outFile) throws Exception {
+        int count = 0;
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor c = db.query(TABLE_ENTRIES, null, null, null, null, null, COL_TIMESTAMP + " DESC");
+        try (BufferedWriter bw = new BufferedWriter(new FileWriter(outFile, false))) {
+            bw.write("id,timestamp,type,status,amount,content");
+            bw.newLine();
+            if (c != null) {
+                while (c.moveToNext()) {
+                    Entry e = cursorToEntry(c);
+                    bw.write(formatCsvRow(e.id, e.timestamp, e.type, e.status, e.numericValue, e.content));
+                    bw.newLine();
+                    count++;
+                }
+            }
+        } finally {
+            if (c != null) c.close();
+        }
+        return count;
+    }
+
+    public File exportToDefaultCsv(Context ctx) throws Exception {
+        String name = "takto_export_" + LocalDate.now().toString() + ".csv";
+        File downloadDir = new File("/storage/emulated/0/Download");
+        File targetDir = (downloadDir.exists() && downloadDir.canWrite())
+                ? downloadDir
+                : (ctx.getExternalFilesDir(null) != null ? ctx.getExternalFilesDir(null) : ctx.getFilesDir());
+        if (!targetDir.exists()) {
+            targetDir.mkdirs();
+        }
+        File outFile = new File(targetDir, name);
+        exportEntriesToCsv(outFile);
+        return outFile;
     }
 }

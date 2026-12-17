@@ -1,6 +1,7 @@
 package com.takto.launcher;
 
 import com.takto.launcher.db.TaktoDbHelper;
+import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.ui.TaktoPager;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.MathEvaluator;
@@ -37,6 +38,7 @@ public class TaktoEngineTest {
         testPagerTargetCalculation();
         testUnitConverter();
         testBudgetFormatting();
+        testTagAndCsvHelpers();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -382,6 +384,16 @@ public class TaktoEngineTest {
         assertEquals("WEEK: $50.00  //  MONTH: $600.00 / $500 (120%)",
                 TaktoPrefs.formatExpenseBreakdown(50.0, 600.0, 500.0),
                 "Budget: over budget");
+    }
+
+    private static void testTagAndCsvHelpers() {
+        assertEquals("#food", TaktoDbHelper.extractPrimaryTag("12.50 #food lunch"), "Tag: extract #food");
+        assertEquals("#travel", TaktoDbHelper.extractPrimaryTag("#expense 40 #Travel bus"), "Tag: skip #expense, lowercase");
+        assertEquals("untagged", TaktoDbHelper.extractPrimaryTag("15 coffee"), "Tag: untagged fallback");
+
+        String csv = TaktoDbHelper.formatCsvRow(7L, 1700000000000L, "expense", "logged", 12.5, "Coffee, \"latte\"");
+        boolean hasEscaped = csv.contains("\"12.50\"") || csv.contains(",12.50,\"Coffee, \"\"latte\"\"\"");
+        assertEquals("true", String.valueOf(csv.startsWith("7,") && csv.endsWith(",12.50,\"Coffee, \"\"latte\"\"\"")), "CSV: row escaping");
     }
 
     private static List<String> readLines(File file) throws Exception {

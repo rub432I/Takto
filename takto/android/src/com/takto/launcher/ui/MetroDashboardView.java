@@ -38,10 +38,12 @@ import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
 import com.takto.launcher.util.UnitConverter;
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * MetroDashboardView: Left-page live widget dashboard.
@@ -66,6 +68,7 @@ public class MetroDashboardView extends ScrollView {
     private TextView expenseBreakdownView;
     private double lastWeeklyExpense = 0.0;
     private double lastMonthlyExpense = 0.0;
+    private TaktoDbHelper lastDbHelper;
     private View deviceStatusTile;
     private TextView deviceStatusView;
     private TextView torchToggleBtn;
@@ -249,6 +252,83 @@ public class MetroDashboardView extends ScrollView {
         }
     }
 
+    private void showExpenseSummaryDialog() {
+        final Context ctx = getContext();
+        if (lastDbHelper == null) {
+            showBudgetDialog();
+            return;
+        }
+        AppExecutors.getInstance().diskIO().execute(new Runnable() {
+            @Override
+            public void run() {
+                final List<Map.Entry<String, Double>> breakdown = lastDbHelper.getMonthlyExpenseTagBreakdown();
+                AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        StringBuilder sb = new StringBuilder();
+                        sb.append(String.format(Locale.US, "Week: $%.2f\nMonth: $%.2f", lastWeeklyExpense, lastMonthlyExpense));
+                        double budget = TaktoPrefs.getMonthlyBudget(ctx);
+                        if (budget > 0.0) {
+                            sb.append(String.format(Locale.US, " / $%.0f", budget));
+                        }
+                        sb.append("\n\nMonthly Breakdown by Tag:\n");
+                        if (breakdown.isEmpty()) {
+                            sb.append("  No expenses logged this month.");
+                        } else {
+                            for (Map.Entry<String, Double> e : breakdown) {
+                                sb.append(String.format(Locale.US, "  %-16s $%.2f\n", e.getKey(), e.getValue()));
+                            }
+                        }
+
+                        new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                                .setTitle("Expense Summary")
+                                .setMessage(sb.toString().trim())
+                                .setPositiveButton("Set Budget", new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        showBudgetDialog();
+                                    }
+                                })
+                                .setNeutralButton("Export CSV", new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        exportCsvFromDashboard();
+                                    }
+                                })
+                                .setNegativeButton("Close", null)
+                                .show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void exportCsvFromDashboard() {
+        if (lastDbHelper == null) return;
+        final Context ctx = getContext();
+        AppExecutors.getInstance().diskIO().execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final File out = lastDbHelper.exportToDefaultCsv(ctx);
+                    AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(ctx, "Exported: " + out.getAbsolutePath(), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } catch (final Exception e) {
+                    AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(ctx, "Export failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
     private void showBudgetDialog() {
         final Context ctx = getContext();
         final EditText input = new EditText(ctx);
@@ -377,7 +457,7 @@ public class MetroDashboardView extends ScrollView {
         OnClickListener budgetClick = new OnClickListener() {
             @Override
             public void onClick(View v) {
-                showBudgetDialog();
+                showExpenseSummaryDialog();
             }
         };
         statExpensesView.setOnClickListener(budgetClick);
@@ -915,6 +995,7 @@ public class MetroDashboardView extends ScrollView {
     }
 
     public void refreshData(final TaktoDbHelper db) {
+        this.lastDbHelper = db;
         updateTimeDisplay();
 
         AppExecutors.getInstance().diskIO().execute(new Runnable() {
