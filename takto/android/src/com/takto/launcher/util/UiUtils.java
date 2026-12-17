@@ -2,8 +2,11 @@ package com.takto.launcher.util;
 
 import android.animation.LayoutTransition;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.MotionEvent;
@@ -12,6 +15,8 @@ import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * UiUtils: Screen density conversion, Ratio OLED palette, and shared dialog helpers.
@@ -102,6 +107,46 @@ public class UiUtils {
         container.setOrientation(LinearLayout.VERTICAL);
         container.setPadding(pad, pad, pad, 0);
         container.addView(input);
+
+        LinearLayout quickRow = new LinearLayout(ctx);
+        quickRow.setOrientation(LinearLayout.HORIZONTAL);
+        quickRow.setPadding(0, dpToPx(ctx, 10), 0, 0);
+
+        TextView copyBtn = new TextView(ctx);
+        copyBtn.setText("COPY");
+        copyBtn.setTextSize(11);
+        copyBtn.setTypeface(TaktoFont.bold(ctx));
+        copyBtn.setTextColor(Color.parseColor("#E8EE00"));
+        copyBtn.setPadding(0, dpToPx(ctx, 4), dpToPx(ctx, 16), dpToPx(ctx, 4));
+        copyBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("Takto", input.getText().toString()));
+                    Toast.makeText(ctx, "Copied to clipboard", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        quickRow.addView(copyBtn);
+
+        TextView shareBtn = new TextView(ctx);
+        shareBtn.setText("SHARE");
+        shareBtn.setTextSize(11);
+        shareBtn.setTypeface(TaktoFont.bold(ctx));
+        shareBtn.setTextColor(Color.WHITE);
+        shareBtn.setPadding(0, dpToPx(ctx, 4), dpToPx(ctx, 16), dpToPx(ctx, 4));
+        shareBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("text/plain");
+                share.putExtra(Intent.EXTRA_TEXT, input.getText().toString());
+                ctx.startActivity(Intent.createChooser(share, "Share Entry"));
+            }
+        });
+        quickRow.addView(shareBtn);
+        container.addView(quickRow);
 
         new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle(title)

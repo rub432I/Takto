@@ -922,6 +922,21 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (bottomBar != null) {
+            bottomBar.clearInput();
+        }
+        if (drawerView != null) {
+            drawerView.filter("");
+        }
+        if (pager != null && currentPage != 1) {
+            smoothScrollToPage(1);
+        }
+    }
+
+    @Override
     public void onBackPressed() {
         if (currentPage != 1) {
             smoothScrollToPage(1);
