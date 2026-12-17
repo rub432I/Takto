@@ -792,8 +792,8 @@ public class MainActivity extends Activity {
     }
 
     private void showClockModeDialog() {
-        final String[] labels = new String[]{"System default", "12-hour", "24-hour"};
-        final String[] modes = new String[]{TaktoPrefs.CLOCK_SYSTEM, TaktoPrefs.CLOCK_12H, TaktoPrefs.CLOCK_24H};
+        final String[] labels = new String[]{"System default", "12-hour", "24-hour", "Military DTG (with seconds)"};
+        final String[] modes = new String[]{TaktoPrefs.CLOCK_SYSTEM, TaktoPrefs.CLOCK_12H, TaktoPrefs.CLOCK_24H, TaktoPrefs.CLOCK_DTG};
         String current = TaktoPrefs.getClockMode(this);
         int checked = 0;
         for (int i = 0; i < modes.length; i++) {
@@ -938,11 +938,15 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (bottomBar != null && bottomBar.hasInput()) {
+            bottomBar.clearInput();
+            if (drawerView != null) drawerView.filter("");
+            return;
+        }
         if (currentPage != 1) {
             smoothScrollToPage(1);
-        } else {
-            super.onBackPressed();
         }
+        // Home launcher consumes Back when already on center page instead of exiting.
     }
 
     @Override

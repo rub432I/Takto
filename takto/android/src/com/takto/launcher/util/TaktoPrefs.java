@@ -26,6 +26,7 @@ public class TaktoPrefs {
     public static final String CLOCK_SYSTEM = "system";
     public static final String CLOCK_12H = "12h";
     public static final String CLOCK_24H = "24h";
+    public static final String CLOCK_DTG = "dtg";
 
     private static final String PREFS_NAME = "takto_prefs";
     private static final String KEY_CLOCK_MODE = "clock_mode";
@@ -46,7 +47,19 @@ public class TaktoPrefs {
     private static final String KEY_AUTO_LAUNCH_SINGLE = "auto_launch_single";
     private static final String KEY_CAT_OVERRIDE_PREFIX = "app_cat_";
     private static final String KEY_FIRST_RUN_DONE = "first_run_done";
+    private static final String KEY_WORLD_CLOCK_ZONES = "world_clock_zones";
     private static final int MAX_PINNED_APPS = 6;
+
+    public static final String[] AVAILABLE_WORLD_ZONES = new String[]{
+            "UTC", "America/New_York", "America/Los_Angeles",
+            "Europe/London", "Europe/Berlin", "Asia/Dubai",
+            "Asia/Kolkata", "Asia/Singapore", "Asia/Tokyo", "Australia/Sydney"
+    };
+    public static final String[] AVAILABLE_WORLD_LABELS = new String[]{
+            "UTC", "NYC (New York)", "LAX (Los Angeles)",
+            "LON (London)", "BER (Berlin)", "DXB (Dubai)",
+            "DEL (India)", "SIN (Singapore)", "TYO (Tokyo)", "SYD (Sydney)"
+    };
 
     public static String getClockMode(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -54,7 +67,8 @@ public class TaktoPrefs {
     }
 
     public static void setClockMode(Context context, String mode) {
-        String valid = CLOCK_12H.equals(mode) || CLOCK_24H.equals(mode) ? mode : CLOCK_SYSTEM;
+        String valid = (CLOCK_12H.equals(mode) || CLOCK_24H.equals(mode) || CLOCK_DTG.equals(mode))
+                ? mode : CLOCK_SYSTEM;
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit().putString(KEY_CLOCK_MODE, valid).apply();
     }
@@ -72,6 +86,7 @@ public class TaktoPrefs {
 
     public static String getClockModeLabel(Context context) {
         String mode = getClockMode(context);
+        if (CLOCK_DTG.equals(mode)) return "Military DTG (seconds)";
         if (CLOCK_24H.equals(mode)) return "24-hour";
         if (CLOCK_12H.equals(mode)) return "12-hour";
         return "System default";
@@ -276,6 +291,71 @@ public class TaktoPrefs {
             editor.putString(KEY_CAT_OVERRIDE_PREFIX + packageName, category);
         }
         editor.apply();
+    }
+
+    public static String formatMilitaryDtg(long epochMillis, java.time.ZoneId zone) {
+        java.time.ZonedDateTime zdt = java.time.Instant.ofEpochMilli(epochMillis).atZone(zone);
+        String formatted = zdt.format(java.time.format.DateTimeFormatter.ofPattern("ddHHmmss MMM yy", java.util.Locale.US));
+        return formatted.toUpperCase(java.util.Locale.US);
+    }
+
+    public static List<String> getWorldClockZones(Context context) {
+        String raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_WORLD_CLOCK_ZONES, "UTC,America/New_York,Europe/London,Asia/Tokyo");
+        List<String> list = new ArrayList<>();
+        if (raw != null && !raw.trim().isEmpty()) {
+            for (String part : raw.split(",")) {
+                String z = part.trim();
+                if (!z.isEmpty()) list.add(z);
+            }
+        }
+        return list;
+    }
+
+    public static void setWorldClockZones(Context context, List<String> zones) {
+        StringBuilder sb = new StringBuilder();
+        if (zones != null) {
+            for (String z : zones) {
+                if (z != null && !z.trim().isEmpty()) {
+                    if (sb.length() > 0) sb.append(',');
+                    sb.append(z.trim());
+                }
+            }
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_WORLD_CLOCK_ZONES, sb.toString()).apply();
+    }
+
+    public static String getZoneShortCode(String zoneId) {
+        if ("UTC".equals(zoneId)) return "UTC";
+        if ("America/New_York".equals(zoneId)) return "NYC";
+        if ("America/Los_Angeles".equals(zoneId)) return "LAX";
+        if ("Europe/London".equals(zoneId)) return "LON";
+        if ("Europe/Berlin".equals(zoneId)) return "BER";
+        if ("Asia/Dubai".equals(zoneId)) return "DXB";
+        if ("Asia/Kolkata".equals(zoneId)) return "DEL";
+        if ("Asia/Singapore".equals(zoneId)) return "SIN";
+        if ("Asia/Tokyo".equals(zoneId)) return "TYO";
+        if ("Australia/Sydney".equals(zoneId)) return "SYD";
+        int slash = zoneId != null ? zoneId.lastIndexOf('/') : -1;
+        String tail = slash >= 0 ? zoneId.substring(slash + 1) : (zoneId != null ? zoneId : "?");
+        return tail.length() > 3 ? tail.substring(0, 3).toUpperCase(java.util.Locale.US) : tail.toUpperCase(java.util.Locale.US);
+    }
+
+    public static String formatWorldClocks(long epochMillis, List<String> zoneIds) {
+        if (zoneIds == null || zoneIds.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        java.time.Instant inst = java.time.Instant.ofEpochMilli(epochMillis);
+        java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.US);
+        for (String z : zoneIds) {
+            try {
+                java.time.ZonedDateTime zdt = inst.atZone(java.time.ZoneId.of(z));
+                if (sb.length() > 0) sb.append("  ·  ");
+                sb.append(getZoneShortCode(z)).append(' ').append(zdt.format(fmt));
+            } catch (Exception ignored) {
+            }
+        }
+        return sb.toString();
     }
 
     public static boolean isFirstRunDone(Context context) {

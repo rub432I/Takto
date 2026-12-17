@@ -67,6 +67,16 @@ public class MetroDashboardView extends ScrollView {
 
     private TextView clockView;
     private TextView dateView;
+    private TextView worldClockView;
+    private boolean dtgTickerActive = false;
+    private final Runnable clockSecondsRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!dtgTickerActive) return;
+            updateTimeDisplay();
+            timerHandler.postDelayed(this, 1000);
+        }
+    };
     private TextView statNotesView;
     private TextView statTasksView;
     private TextView statExpensesView;
@@ -249,8 +259,19 @@ public class MetroDashboardView extends ScrollView {
 
     public void refreshClockFormat() {
         updateTimeFormat();
-        if (clockView != null) {
-            clockView.setText(timeFormat.format(new Date()));
+        updateTimeDisplay();
+        syncDtgTicker();
+    }
+
+    private void syncDtgTicker() {
+        boolean wantDtg = TaktoPrefs.CLOCK_DTG.equals(TaktoPrefs.getClockMode(getContext()));
+        if (wantDtg && !dtgTickerActive) {
+            dtgTickerActive = true;
+            timerHandler.removeCallbacks(clockSecondsRunnable);
+            timerHandler.postDelayed(clockSecondsRunnable, 1000);
+        } else if (!wantDtg && dtgTickerActive) {
+            dtgTickerActive = false;
+            timerHandler.removeCallbacks(clockSecondsRunnable);
         }
     }
 
@@ -453,8 +474,21 @@ public class MetroDashboardView extends ScrollView {
 
         LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        heroLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 10));
+        heroLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 4));
         contentLayout.addView(heroCard, heroLp);
+
+        worldClockView = new TextView(ctx);
+        worldClockView.setTextSize(Theme.TEXT_XS);
+        worldClockView.setTypeface(Typeface.MONOSPACE);
+        worldClockView.setTextColor(Theme.MUTED);
+        worldClockView.setPadding(UiUtils.dpToPx(ctx, 2), 0, UiUtils.dpToPx(ctx, 2), UiUtils.dpToPx(ctx, 10));
+        worldClockView.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showWorldClockDialog();
+            }
+        });
+        contentLayout.addView(worldClockView);
 
         // 2. Metrics Row (3-Column)
         LinearLayout statsRow = new LinearLayout(ctx);
@@ -914,12 +948,15 @@ public class MetroDashboardView extends ScrollView {
         }
         registerTorchCallback();
         updateTimeDisplay();
+        syncDtgTicker();
         refreshDeviceStatus();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        dtgTickerActive = false;
+        timerHandler.removeCallbacks(clockSecondsRunnable);
         timerHandler.removeCallbacks(timerTick);
         if (timeTickReceiver != null) {
             try {
@@ -940,10 +977,64 @@ public class MetroDashboardView extends ScrollView {
 
     private void updateTimeDisplay() {
         updateTimeFormat();
-        Date now = new Date();
-        clockView.setText(timeFormat.format(now));
-        dateView.setText(dateFormat.format(now).toUpperCase(Locale.US));
+        long nowMs = System.currentTimeMillis();
+        Date now = new Date(nowMs);
+        String mode = TaktoPrefs.getClockMode(getContext());
+        if (clockView != null) {
+            if (TaktoPrefs.CLOCK_DTG.equals(mode)) {
+                clockView.setTextSize(17);
+                clockView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                clockView.setText(TaktoPrefs.formatMilitaryDtg(nowMs, java.time.ZoneId.systemDefault()));
+            } else {
+                clockView.setTextSize(Theme.TEXT_HERO);
+                clockView.setTypeface(TaktoFont.bold(getContext()));
+                clockView.setText(timeFormat.format(now));
+            }
+        }
+        if (dateView != null) {
+            dateView.setText(dateFormat.format(now).toUpperCase(Locale.US));
+        }
+        if (worldClockView != null) {
+            List<String> zones = TaktoPrefs.getWorldClockZones(getContext());
+            if (zones.isEmpty()) {
+                worldClockView.setText("World Clock: Tap to configure");
+            } else {
+                worldClockView.setText(TaktoPrefs.formatWorldClocks(nowMs, zones));
+            }
+        }
         refreshDeviceStatus();
+    }
+
+    private void showWorldClockDialog() {
+        final Context ctx = getContext();
+        final String[] zones = TaktoPrefs.AVAILABLE_WORLD_ZONES;
+        final String[] labels = TaktoPrefs.AVAILABLE_WORLD_LABELS;
+        final List<String> current = TaktoPrefs.getWorldClockZones(ctx);
+        final boolean[] checked = new boolean[zones.length];
+        for (int i = 0; i < zones.length; i++) {
+            checked[i] = current.contains(zones[i]);
+        }
+        new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("World Clock Timezones")
+                .setMultiChoiceItems(labels, checked, new DialogInterface.OnMultiChoiceClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which, boolean isChecked) {
+                        checked[which] = isChecked;
+                    }
+                })
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        List<String> next = new java.util.ArrayList<>();
+                        for (int i = 0; i < zones.length; i++) {
+                            if (checked[i]) next.add(zones[i]);
+                        }
+                        TaktoPrefs.setWorldClockZones(ctx, next);
+                        updateTimeDisplay();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private View createDeviceStatusTile(final Context ctx) {

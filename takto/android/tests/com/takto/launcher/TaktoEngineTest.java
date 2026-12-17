@@ -41,6 +41,7 @@ public class TaktoEngineTest {
         testBudgetFormatting();
         testTagAndCsvHelpers();
         testTermuxBridge();
+        testDtgAndWorldClock();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -411,6 +412,19 @@ public class TaktoEngineTest {
         assertEquals("export PATH=\"$HOME/.local/bin:$PATH\"; ls -la",
                 TermuxBridge.buildAgentCommand("> ls -la"),
                 "Termux: strip > prefix");
+    }
+
+    private static void testDtgAndWorldClock() {
+        // 2026-12-18T05:32:45Z = 1797571965000L
+        long ts = java.time.Instant.parse("2026-12-18T05:32:45Z").toEpochMilli();
+        assertEquals("18053245 DEC 26",
+                TaktoPrefs.formatMilitaryDtg(ts, java.time.ZoneId.of("UTC")),
+                "DTG: UTC format with seconds");
+
+        List<String> zones = java.util.Arrays.asList("UTC", "Asia/Tokyo");
+        assertEquals("UTC 05:32  ·  TYO 14:32",
+                TaktoPrefs.formatWorldClocks(ts, zones),
+                "WorldClock: UTC and TYO");
     }
 
     private static List<String> readLines(File file) throws Exception {
