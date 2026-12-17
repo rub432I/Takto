@@ -32,6 +32,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import com.takto.launcher.service.TaktoNotificationService;
 import com.takto.launcher.util.AppExecutors;
 import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
@@ -69,6 +70,7 @@ public class AppDrawerView extends ScrollView {
     private final ColorMatrixColorFilter monoFilter;
     private boolean monochromeIcons;
     private String currentQuery = "";
+    private Map<String, Integer> notifCounts = new HashMap<>();
 
     private LinearLayout rootContainer;
     private TextView usageBanner;
@@ -284,6 +286,9 @@ public class AppDrawerView extends ScrollView {
         Context ctx = getContext();
         categoriesContainer.removeAllViews();
 
+        Map<String, Integer> latestCounts = TaktoNotificationService.getCountsByPackage();
+        notifCounts = latestCounts != null ? latestCounts : new HashMap<String, Integer>();
+
         List<AppEntry> visibleApps = new ArrayList<>();
         for (AppEntry app : allApps) {
             if (!TaktoPrefs.isAppHidden(ctx, app.packageName)) {
@@ -472,14 +477,24 @@ public class AppDrawerView extends ScrollView {
         tile.addView(label);
 
         String minsStr = formatMinutes(app.usageMinutes);
-        if (!minsStr.isEmpty()) {
-            TextView minsTv = new TextView(ctx);
-            minsTv.setText(minsStr);
-            minsTv.setTextSize(Theme.TEXT_XS);
-            minsTv.setTypeface(TaktoFont.regular(ctx));
-            minsTv.setTextColor(Theme.MUTED);
-            minsTv.setGravity(Gravity.CENTER);
-            tile.addView(minsTv);
+        Integer unread = notifCounts.get(app.packageName);
+        int unreadCount = unread != null ? unread : 0;
+        if (unreadCount > 0 || !minsStr.isEmpty()) {
+            TextView metaTv = new TextView(ctx);
+            if (unreadCount > 0 && !minsStr.isEmpty()) {
+                metaTv.setText("● " + unreadCount + " · " + minsStr);
+                metaTv.setTextColor(Theme.ACCENT);
+            } else if (unreadCount > 0) {
+                metaTv.setText("● " + unreadCount);
+                metaTv.setTextColor(Theme.ACCENT);
+            } else {
+                metaTv.setText(minsStr);
+                metaTv.setTextColor(Theme.MUTED);
+            }
+            metaTv.setTextSize(Theme.TEXT_XS);
+            metaTv.setTypeface(TaktoFont.regular(ctx));
+            metaTv.setGravity(Gravity.CENTER);
+            tile.addView(metaTv);
         }
 
         tile.setOnClickListener(new OnClickListener() {

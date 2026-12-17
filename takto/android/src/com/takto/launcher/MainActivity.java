@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +24,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.takto.launcher.db.TaktoDbHelper;
+import com.takto.launcher.service.TaktoNotificationService;
 import com.takto.launcher.ui.AppDrawerView;
 import com.takto.launcher.ui.BottomBarView;
 import com.takto.launcher.ui.InternalThreadView;
@@ -290,6 +292,14 @@ public class MainActivity extends Activity {
                 showSettingsDialog();
             }
         });
+
+        TaktoNotificationService.setOnNotificationsChangedListener(new TaktoNotificationService.OnNotificationsChangedListener() {
+            @Override
+            public void onNotificationsChanged() {
+                if (metroView != null) metroView.refreshNotifications();
+                if (drawerView != null) drawerView.refreshFromPrefs();
+            }
+        });
     }
 
     private void handleTaskToggle(final long taskId, final String content, final boolean isDone) {
@@ -370,11 +380,13 @@ public class MainActivity extends Activity {
                 : (status == LogseqSync.StorageStatus.DIRECT_SHARED_WRITABLE ? "Direct Shared Storage" : "App-Private Fallback");
 
         int hiddenCount = TaktoPrefs.getHiddenApps(this).size();
+        String notifStatus = TaktoNotificationService.isNotificationAccessEnabled(this) ? "ON" : "OFF";
         String[] items = safUri != null
                 ? new String[]{
                         "Sync Logseq Journal Now",
                         "Clock Format: " + TaktoPrefs.getClockModeLabel(this),
                         "Metro Tiles",
+                        "Notification Access: " + notifStatus,
                         "Hidden Apps (" + hiddenCount + ")",
                         "Change Logseq Folder (SAF)",
                         "Unlink Logseq SAF Folder"
@@ -383,6 +395,7 @@ public class MainActivity extends Activity {
                         "Sync Logseq Journal Now",
                         "Clock Format: " + TaktoPrefs.getClockModeLabel(this),
                         "Metro Tiles",
+                        "Notification Access: " + notifStatus,
                         "Hidden Apps (" + hiddenCount + ")",
                         "Connect Logseq Folder (SAF)"
                 };
@@ -399,10 +412,15 @@ public class MainActivity extends Activity {
                         } else if (which == 2) {
                             showMetroTilesDialog();
                         } else if (which == 3) {
-                            showHiddenAppsDialog();
+                            try {
+                                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                            } catch (Exception ignored) {
+                            }
                         } else if (which == 4) {
+                            showHiddenAppsDialog();
+                        } else if (which == 5) {
                             requestSafDirectoryAccess();
-                        } else if (which == 5 && safUri != null) {
+                        } else if (which == 6 && safUri != null) {
                             try {
                                 int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
                                 getContentResolver().releasePersistableUriPermission(safUri, flags);
@@ -421,6 +439,7 @@ public class MainActivity extends Activity {
     private void showMetroTilesDialog() {
         final String[] keys = new String[]{
                 TaktoPrefs.TILE_DEVICE,
+                TaktoPrefs.TILE_NOTIFICATIONS,
                 TaktoPrefs.TILE_QUICK_LAUNCH,
                 TaktoPrefs.TILE_TASKS,
                 TaktoPrefs.TILE_TIMER,
@@ -428,6 +447,7 @@ public class MainActivity extends Activity {
         };
         final String[] labels = new String[]{
                 "Device Status & Torch",
+                "Notifications",
                 "Quick Launch",
                 "Tasks",
                 "Focus Timer",
@@ -615,6 +635,12 @@ public class MainActivity extends Activity {
         refreshAllViews();
         checkStorageAccess();
         syncFromLogseqAsync(false);
+        if (metroView != null) {
+            metroView.refreshNotifications();
+        }
+        if (drawerView != null) {
+            drawerView.refreshFromPrefs();
+        }
     }
 
     @Override

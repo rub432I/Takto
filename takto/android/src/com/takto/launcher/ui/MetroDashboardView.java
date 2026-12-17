@@ -16,8 +16,10 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
@@ -30,6 +32,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.takto.launcher.db.TaktoDbHelper;
+import com.takto.launcher.service.TaktoNotificationService;
 import com.takto.launcher.util.AppExecutors;
 import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
@@ -71,6 +74,8 @@ public class MetroDashboardView extends ScrollView {
     private CameraManager.TorchCallback torchCallback;
     private TextView quickTitleView;
     private LinearLayout quickLaunchContainer;
+    private TextView notifTitleView;
+    private LinearLayout notifContainer;
     private TextView taskSectionTitleView;
     private LinearLayout taskContainer;
     private TextView timerTitleView;
@@ -119,6 +124,94 @@ public class MetroDashboardView extends ScrollView {
         timeFormat = new SimpleDateFormat(is24 ? "HH:mm" : "h:mm a", Locale.US);
     }
 
+    public void refreshNotifications() {
+        if (notifContainer == null) return;
+        final Context ctx = getContext();
+        notifContainer.removeAllViews();
+
+        if (!TaktoNotificationService.isNotificationAccessEnabled(ctx)) {
+            TextView prompt = new TextView(ctx);
+            prompt.setText("Tap to enable Notification Access →");
+            prompt.setTextSize(Theme.TEXT_SM);
+            prompt.setTypeface(TaktoFont.medium(ctx));
+            prompt.setTextColor(Theme.ACCENT);
+            prompt.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    try {
+                        ctx.startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+            notifContainer.addView(prompt);
+            return;
+        }
+
+        List<TaktoNotificationService.NotifItem> items = TaktoNotificationService.getActiveNotificationsSnapshot();
+        if (items.isEmpty()) {
+            TextView empty = new TextView(ctx);
+            empty.setText("No unread notifications");
+            empty.setTextSize(Theme.TEXT_XS);
+            empty.setTypeface(Typeface.MONOSPACE);
+            empty.setTextColor(Theme.MUTED);
+            notifContainer.addView(empty);
+            return;
+        }
+
+        int limit = Math.min(5, items.size());
+        for (int i = 0; i < limit; i++) {
+            final TaktoNotificationService.NotifItem item = items.get(i);
+            String appLabel = item.packageName;
+            try {
+                appLabel = ctx.getPackageManager().getApplicationLabel(
+                        ctx.getPackageManager().getApplicationInfo(item.packageName, 0)).toString();
+            } catch (Exception ignored) {
+            }
+
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(0, UiUtils.dpToPx(ctx, 4), 0, UiUtils.dpToPx(ctx, 6));
+
+            TextView head = new TextView(ctx);
+            head.setText(appLabel + (item.title.isEmpty() ? "" : "  ·  " + item.title));
+            head.setTextSize(Theme.TEXT_SM);
+            head.setTypeface(TaktoFont.bold(ctx));
+            head.setTextColor(Theme.WHITE);
+            head.setMaxLines(1);
+            head.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(head);
+
+            if (!item.text.isEmpty()) {
+                TextView body = new TextView(ctx);
+                body.setText(item.text);
+                body.setTextSize(Theme.TEXT_XS);
+                body.setTypeface(TaktoFont.regular(ctx));
+                body.setTextColor(Theme.MUTED);
+                body.setMaxLines(1);
+                body.setEllipsize(TextUtils.TruncateAt.END);
+                row.addView(body);
+            }
+
+            row.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(item.packageName);
+                    if (launch != null) ctx.startActivity(launch);
+                }
+            });
+            row.setOnLongClickListener(new OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    TaktoNotificationService.dismissNotification(item.key);
+                    Toast.makeText(ctx, "Dismissed notification", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+            });
+            notifContainer.addView(row);
+        }
+    }
+
     public void refreshClockFormat() {
         updateTimeFormat();
         if (clockView != null) {
@@ -129,6 +222,7 @@ public class MetroDashboardView extends ScrollView {
     public void applyTileVisibility() {
         Context ctx = getContext();
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_DEVICE), deviceStatusTile);
+        setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_NOTIFICATIONS), notifTitleView, notifContainer);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_QUICK_LAUNCH), quickTitleView, quickLaunchContainer);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_TASKS), taskSectionTitleView, taskContainer);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_TIMER), timerTitleView, timerTileView);
@@ -293,6 +387,23 @@ public class MetroDashboardView extends ScrollView {
         // 2b. Compact Device Status & Torch Strip
         deviceStatusTile = createDeviceStatusTile(ctx);
         contentLayout.addView(deviceStatusTile);
+
+        // 2c. Compact Notifications Hub
+        notifTitleView = new TextView(ctx);
+        notifTitleView.setText("Notifications");
+        notifTitleView.setTextSize(Theme.TEXT_MD);
+        notifTitleView.setTypeface(TaktoFont.bold(ctx));
+        notifTitleView.setTextColor(Theme.WHITE);
+        notifTitleView.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
+        contentLayout.addView(notifTitleView);
+
+        notifContainer = new LinearLayout(ctx);
+        notifContainer.setOrientation(LinearLayout.VERTICAL);
+        notifContainer.setBackground(Theme.card(ctx));
+        notifContainer.setPadding(UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 12));
+        UiUtils.enableSmoothLayout(notifContainer);
+        contentLayout.addView(notifContainer);
+        refreshNotifications();
 
         // 3. Quick Action Tiles Container (Pinned Apps)
         quickTitleView = new TextView(ctx);
