@@ -8,6 +8,8 @@ import android.database.sqlite.SQLiteOpenHelper;
 import com.takto.launcher.util.LogseqSync;
 import java.io.BufferedWriter;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -605,5 +607,47 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
         File outFile = new File(targetDir, name);
         exportEntriesToCsv(outFile);
         return outFile;
+    }
+
+    public static File getDefaultBackupDir(Context ctx) {
+        File downloadDir = new File("/storage/emulated/0/Download/TaktoBackup");
+        File parent = new File("/storage/emulated/0/Download");
+        if (parent.exists() && parent.canWrite()) {
+            if (!downloadDir.exists()) downloadDir.mkdirs();
+            return downloadDir;
+        }
+        File fallback = new File(ctx.getExternalFilesDir(null) != null ? ctx.getExternalFilesDir(null) : ctx.getFilesDir(), "TaktoBackup");
+        if (!fallback.exists()) fallback.mkdirs();
+        return fallback;
+    }
+
+    public void backupDatabaseToFile(Context ctx, File destDbFile) throws Exception {
+        close();
+        File src = ctx.getDatabasePath(DATABASE_NAME);
+        if (!src.exists()) return;
+        copyFile(src, destDbFile);
+    }
+
+    public boolean restoreDatabaseFromFile(Context ctx, File srcDbFile) throws Exception {
+        if (srcDbFile == null || !srcDbFile.exists()) return false;
+        close();
+        File dest = ctx.getDatabasePath(DATABASE_NAME);
+        if (dest.getParentFile() != null && !dest.getParentFile().exists()) {
+            dest.getParentFile().mkdirs();
+        }
+        copyFile(srcDbFile, dest);
+        return true;
+    }
+
+    private static void copyFile(File src, File dst) throws Exception {
+        try (FileInputStream in = new FileInputStream(src);
+             FileOutputStream out = new FileOutputStream(dst, false)) {
+            byte[] buf = new byte[8192];
+            int len;
+            while ((len = in.read(buf)) > 0) {
+                out.write(buf, 0, len);
+            }
+            out.flush();
+        }
     }
 }

@@ -37,6 +37,11 @@ import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.TermuxBridge;
 import com.takto.launcher.util.UiUtils;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileReader;
+import java.io.FileWriter;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -436,6 +441,7 @@ public class MainActivity extends Activity {
                         "Auto-Launch Single Match: " + autoLaunchStatus,
                         "Notification Access: " + notifStatus,
                         "Hidden Apps (" + hiddenCount + ")",
+                        "Backup & Restore",
                         "Change Logseq Folder (SAF)",
                         "Unlink Logseq SAF Folder"
                 }
@@ -446,6 +452,7 @@ public class MainActivity extends Activity {
                         "Auto-Launch Single Match: " + autoLaunchStatus,
                         "Notification Access: " + notifStatus,
                         "Hidden Apps (" + hiddenCount + ")",
+                        "Backup & Restore",
                         "Connect Logseq Folder (SAF)"
                 };
 
@@ -474,8 +481,10 @@ public class MainActivity extends Activity {
                         } else if (which == 5) {
                             showHiddenAppsDialog();
                         } else if (which == 6) {
+                            showBackupRestoreDialog();
+                        } else if (which == 7) {
                             requestSafDirectoryAccess();
-                        } else if (which == 7 && safUri != null) {
+                        } else if (which == 8 && safUri != null) {
                             try {
                                 int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
                                 getContentResolver().releasePersistableUriPermission(safUri, flags);
@@ -489,6 +498,104 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Close", null)
                 .show();
+    }
+
+    private void showBackupRestoreDialog() {
+        final File backupDir = TaktoDbHelper.getDefaultBackupDir(this);
+        String[] options = new String[]{
+                "Backup DB & Settings Now",
+                "Restore from TaktoBackup"
+        };
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Backup // " + backupDir.getName())
+                .setItems(options, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (which == 0) {
+                            performBackupAsync(backupDir);
+                        } else if (which == 1) {
+                            performRestoreAsync(backupDir);
+                        }
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void performBackupAsync(final File backupDir) {
+        AppExecutors.getInstance().diskIO().execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    File prefsFile = new File(backupDir, "takto_prefs.json");
+                    String json = TaktoPrefs.exportAllToJson(MainActivity.this);
+                    try (BufferedWriter bw = new BufferedWriter(new FileWriter(prefsFile, false))) {
+                        bw.write(json);
+                    }
+                    File dbFile = new File(backupDir, "takto.db");
+                    dbHelper.backupDatabaseToFile(MainActivity.this, dbFile);
+                    AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this, "Backed up to " + backupDir.getAbsolutePath(), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } catch (final Exception e) {
+                    AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this, "Backup failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private void performRestoreAsync(final File backupDir) {
+        AppExecutors.getInstance().diskIO().execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    File prefsFile = new File(backupDir, "takto_prefs.json");
+                    int restoredKeys = 0;
+                    if (prefsFile.exists()) {
+                        StringBuilder sb = new StringBuilder();
+                        try (BufferedReader br = new BufferedReader(new FileReader(prefsFile))) {
+                            String line;
+                            while ((line = br.readLine()) != null) {
+                                sb.append(line).append('\n');
+                            }
+                        }
+                        restoredKeys = TaktoPrefs.importAllFromJson(MainActivity.this, sb.toString());
+                    }
+                    File dbFile = new File(backupDir, "takto.db");
+                    boolean dbRestored = dbHelper.restoreDatabaseFromFile(MainActivity.this, dbFile);
+                    final int finalKeys = restoredKeys;
+                    final boolean finalDb = dbRestored;
+                    AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            metroView.refreshClockFormat();
+                            metroView.applyTileVisibility();
+                            metroView.refreshQuickLaunch();
+                            drawerView.refreshFromPrefs();
+                            refreshAllViews();
+                            Toast.makeText(MainActivity.this,
+                                    "Restored " + finalKeys + " prefs" + (finalDb ? " + DB" : ""),
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } catch (final Exception e) {
+                    AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this, "Restore failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            }
+        });
     }
 
     private void dispatchTermuxCommand(String rawCommand) {

@@ -286,4 +286,88 @@ public class TaktoPrefs {
                 "WEEK: $%.2f  //  MONTH: $%.2f / $%.0f (%d%%)",
                 weekTotal, monthTotal, monthlyBudget, pct);
     }
+
+    public static String exportAllToJson(Context context) {
+        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return serializePrefsMap(sp.getAll());
+    }
+
+    public static String serializePrefsMap(java.util.Map<String, ?> map) {
+        try {
+            JSONObject root = new JSONObject();
+            if (map != null) {
+                for (java.util.Map.Entry<String, ?> e : map.entrySet()) {
+                    Object val = e.getValue();
+                    if (val instanceof java.util.Set<?>) {
+                        JSONArray arr = new JSONArray();
+                        for (Object item : (java.util.Set<?>) val) {
+                            arr.put(String.valueOf(item));
+                        }
+                        JSONObject wrap = new JSONObject();
+                        wrap.put("__type", "set");
+                        wrap.put("values", arr);
+                        root.put(e.getKey(), wrap);
+                    } else if (val instanceof Float) {
+                        JSONObject wrap = new JSONObject();
+                        wrap.put("__type", "float");
+                        wrap.put("value", ((Float) val).doubleValue());
+                        root.put(e.getKey(), wrap);
+                    } else if (val instanceof Boolean || val instanceof Integer || val instanceof Long || val instanceof String) {
+                        root.put(e.getKey(), val);
+                    }
+                }
+            }
+            return root.toString(2);
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    public static int importAllFromJson(Context context, String jsonStr) {
+        if (jsonStr == null || jsonStr.trim().isEmpty()) return 0;
+        try {
+            JSONObject root = new JSONObject(jsonStr);
+            SharedPreferences.Editor editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit();
+            int count = 0;
+            java.util.Iterator<String> keys = root.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                Object val = root.get(key);
+                if (val instanceof JSONObject && ((JSONObject) val).has("__type")) {
+                    JSONObject wrap = (JSONObject) val;
+                    String type = wrap.optString("__type");
+                    if ("set".equals(type)) {
+                        JSONArray arr = wrap.optJSONArray("values");
+                        java.util.Set<String> set = new java.util.HashSet<>();
+                        if (arr != null) {
+                            for (int i = 0; i < arr.length(); i++) {
+                                set.add(arr.optString(i));
+                            }
+                        }
+                        editor.putStringSet(key, set);
+                        count++;
+                    } else if ("float".equals(type)) {
+                        editor.putFloat(key, (float) wrap.optDouble("value", 0.0));
+                        count++;
+                    }
+                } else if (val instanceof Boolean) {
+                    editor.putBoolean(key, (Boolean) val);
+                    count++;
+                } else if (val instanceof Integer) {
+                    editor.putInt(key, (Integer) val);
+                    count++;
+                } else if (val instanceof Long) {
+                    editor.putLong(key, (Long) val);
+                    count++;
+                } else if (val instanceof String) {
+                    editor.putString(key, (String) val);
+                    count++;
+                }
+            }
+            editor.apply();
+            return count;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
 }
