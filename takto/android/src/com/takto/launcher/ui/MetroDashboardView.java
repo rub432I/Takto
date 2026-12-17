@@ -61,13 +61,22 @@ public class MetroDashboardView extends ScrollView {
     private TextView statTasksView;
     private TextView statExpensesView;
     private TextView expenseBreakdownView;
+    private double lastWeeklyExpense = 0.0;
+    private double lastMonthlyExpense = 0.0;
+    private View deviceStatusTile;
     private TextView deviceStatusView;
     private TextView torchToggleBtn;
     private boolean torchEnabled = false;
     private String torchCameraId = null;
     private CameraManager.TorchCallback torchCallback;
+    private TextView quickTitleView;
     private LinearLayout quickLaunchContainer;
+    private TextView taskSectionTitleView;
     private LinearLayout taskContainer;
+    private TextView timerTitleView;
+    private View timerTileView;
+    private TextView convTitleView;
+    private View converterTileView;
     private OnTaskActionListener taskListener;
     private BroadcastReceiver timeTickReceiver;
 
@@ -115,6 +124,78 @@ public class MetroDashboardView extends ScrollView {
         if (clockView != null) {
             clockView.setText(timeFormat.format(new Date()));
         }
+    }
+
+    public void applyTileVisibility() {
+        Context ctx = getContext();
+        setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_DEVICE), deviceStatusTile);
+        setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_QUICK_LAUNCH), quickTitleView, quickLaunchContainer);
+        setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_TASKS), taskSectionTitleView, taskContainer);
+        setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_TIMER), timerTitleView, timerTileView);
+        setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_CONVERTER), convTitleView, converterTileView);
+    }
+
+    private static void setSectionVisible(boolean visible, View... views) {
+        int vis = visible ? View.VISIBLE : View.GONE;
+        for (View v : views) {
+            if (v != null) v.setVisibility(vis);
+        }
+    }
+
+    private void updateExpenseBreakdownDisplay() {
+        if (expenseBreakdownView == null) return;
+        double budget = TaktoPrefs.getMonthlyBudget(getContext());
+        expenseBreakdownView.setText(TaktoPrefs.formatExpenseBreakdown(lastWeeklyExpense, lastMonthlyExpense, budget));
+        if (budget > 0.0 && lastMonthlyExpense > budget) {
+            expenseBreakdownView.setTextColor(Color.parseColor("#FF5555"));
+        } else if (budget > 0.0 && lastMonthlyExpense >= budget * 0.8) {
+            expenseBreakdownView.setTextColor(Theme.ACCENT);
+        } else {
+            expenseBreakdownView.setTextColor(Theme.MUTED);
+        }
+    }
+
+    private void showBudgetDialog() {
+        final Context ctx = getContext();
+        final EditText input = new EditText(ctx);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        double current = TaktoPrefs.getMonthlyBudget(ctx);
+        if (current > 0.0) {
+            input.setText(String.format(Locale.US, "%.0f", current));
+        }
+        input.setHint("Monthly budget (e.g. 500)");
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.GRAY);
+
+        new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Monthly Expense Budget")
+                .setView(input)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String raw = input.getText().toString().trim();
+                        double val = 0.0;
+                        if (!raw.isEmpty()) {
+                            try {
+                                val = Double.parseDouble(raw);
+                            } catch (NumberFormatException ignored) {
+                                Toast.makeText(ctx, "Invalid amount", Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                        }
+                        TaktoPrefs.setMonthlyBudget(ctx, val);
+                        updateExpenseBreakdownDisplay();
+                    }
+                })
+                .setNeutralButton("Clear", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        TaktoPrefs.setMonthlyBudget(ctx, 0.0);
+                        updateExpenseBreakdownDisplay();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void init() {
@@ -199,19 +280,28 @@ public class MetroDashboardView extends ScrollView {
         expenseBreakdownView.setTextColor(Theme.MUTED);
         expenseBreakdownView.setGravity(Gravity.END);
         expenseBreakdownView.setPadding(0, UiUtils.dpToPx(ctx, 6), 0, 0);
+        OnClickListener budgetClick = new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showBudgetDialog();
+            }
+        };
+        statExpensesView.setOnClickListener(budgetClick);
+        expenseBreakdownView.setOnClickListener(budgetClick);
         contentLayout.addView(expenseBreakdownView);
 
         // 2b. Compact Device Status & Torch Strip
-        contentLayout.addView(createDeviceStatusTile(ctx));
+        deviceStatusTile = createDeviceStatusTile(ctx);
+        contentLayout.addView(deviceStatusTile);
 
         // 3. Quick Action Tiles Container (Pinned Apps)
-        TextView quickTitle = new TextView(ctx);
-        quickTitle.setText("Quick Launch");
-        quickTitle.setTextSize(Theme.TEXT_MD);
-        quickTitle.setTypeface(TaktoFont.bold(ctx));
-        quickTitle.setTextColor(Theme.WHITE);
-        quickTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
-        contentLayout.addView(quickTitle);
+        quickTitleView = new TextView(ctx);
+        quickTitleView.setText("Quick Launch");
+        quickTitleView.setTextSize(Theme.TEXT_MD);
+        quickTitleView.setTypeface(TaktoFont.bold(ctx));
+        quickTitleView.setTextColor(Theme.WHITE);
+        quickTitleView.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
+        contentLayout.addView(quickTitleView);
 
         quickLaunchContainer = new LinearLayout(ctx);
         quickLaunchContainer.setOrientation(LinearLayout.VERTICAL);
@@ -219,13 +309,13 @@ public class MetroDashboardView extends ScrollView {
         refreshQuickLaunch();
 
         // 4. Active Tasks Container
-        TextView taskSectionTitle = new TextView(ctx);
-        taskSectionTitle.setText("Tasks");
-        taskSectionTitle.setTextSize(Theme.TEXT_MD);
-        taskSectionTitle.setTypeface(TaktoFont.bold(ctx));
-        taskSectionTitle.setTextColor(Theme.WHITE);
-        taskSectionTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
-        contentLayout.addView(taskSectionTitle);
+        taskSectionTitleView = new TextView(ctx);
+        taskSectionTitleView.setText("Tasks");
+        taskSectionTitleView.setTextSize(Theme.TEXT_MD);
+        taskSectionTitleView.setTypeface(TaktoFont.bold(ctx));
+        taskSectionTitleView.setTextColor(Theme.WHITE);
+        taskSectionTitleView.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
+        contentLayout.addView(taskSectionTitleView);
 
         taskContainer = new LinearLayout(ctx);
         taskContainer.setOrientation(LinearLayout.VERTICAL);
@@ -235,25 +325,28 @@ public class MetroDashboardView extends ScrollView {
         contentLayout.addView(taskContainer);
 
         // 5. Focus Timer Tile
-        TextView timerTitle = new TextView(ctx);
-        timerTitle.setText("Timer");
-        timerTitle.setTextSize(Theme.TEXT_MD);
-        timerTitle.setTypeface(TaktoFont.bold(ctx));
-        timerTitle.setTextColor(Theme.WHITE);
-        timerTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
-        contentLayout.addView(timerTitle);
-        contentLayout.addView(createTimerTile(ctx));
+        timerTitleView = new TextView(ctx);
+        timerTitleView.setText("Timer");
+        timerTitleView.setTextSize(Theme.TEXT_MD);
+        timerTitleView.setTypeface(TaktoFont.bold(ctx));
+        timerTitleView.setTextColor(Theme.WHITE);
+        timerTitleView.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
+        contentLayout.addView(timerTitleView);
+        timerTileView = createTimerTile(ctx);
+        contentLayout.addView(timerTileView);
 
         // 6. Unit Converter Tile
-        TextView convTitle = new TextView(ctx);
-        convTitle.setText("Converter");
-        convTitle.setTextSize(Theme.TEXT_MD);
-        convTitle.setTypeface(TaktoFont.bold(ctx));
-        convTitle.setTextColor(Theme.WHITE);
-        convTitle.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
-        contentLayout.addView(convTitle);
-        contentLayout.addView(createConverterTile(ctx));
+        convTitleView = new TextView(ctx);
+        convTitleView.setText("Converter");
+        convTitleView.setTextSize(Theme.TEXT_MD);
+        convTitleView.setTypeface(TaktoFont.bold(ctx));
+        convTitleView.setTextColor(Theme.WHITE);
+        convTitleView.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
+        contentLayout.addView(convTitleView);
+        converterTileView = createConverterTile(ctx);
+        contentLayout.addView(converterTileView);
 
+        applyTileVisibility();
         addView(contentLayout);
     }
 
@@ -725,9 +818,9 @@ public class MetroDashboardView extends ScrollView {
                         statNotesView.setText("NOTES\n" + stats.noteCount);
                         statTasksView.setText("TASKS\n" + stats.activeTaskCount);
                         statExpensesView.setText(String.format(Locale.US, "EXPENSE\n$%.2f", stats.expenseTotal));
-                        expenseBreakdownView.setText(String.format(
-                                Locale.US, "WEEK: $%.2f  //  MONTH: $%.2f",
-                                stats.weeklyExpenseTotal, stats.monthlyExpenseTotal));
+                        lastWeeklyExpense = stats.weeklyExpenseTotal;
+                        lastMonthlyExpense = stats.monthlyExpenseTotal;
+                        updateExpenseBreakdownDisplay();
 
                         taskContainer.removeAllViews();
                         if (tasks.isEmpty()) {

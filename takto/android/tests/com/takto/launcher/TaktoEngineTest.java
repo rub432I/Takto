@@ -4,6 +4,7 @@ import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.ui.TaktoPager;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.MathEvaluator;
+import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UnitConverter;
 import java.io.BufferedReader;
 import java.io.File;
@@ -35,6 +36,7 @@ public class TaktoEngineTest {
         testIdOnlyDeleteAndExactBodyFallback();
         testPagerTargetCalculation();
         testUnitConverter();
+        testBudgetFormatting();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -368,6 +370,18 @@ public class TaktoEngineTest {
         assertEquals("0 °C", UnitConverter.convert(32, "f_c"), "Unit: F -> C");
         assertEquals("10 in", UnitConverter.convert(25.4, "cm_in"), "Unit: cm -> in");
         assertEquals("25.4 cm", UnitConverter.convert(10, "in_cm"), "Unit: in -> cm");
+    }
+
+    private static void testBudgetFormatting() {
+        assertEquals("WEEK: $12.50  //  MONTH: $45.00",
+                TaktoPrefs.formatExpenseBreakdown(12.5, 45.0, 0.0),
+                "Budget: no budget set");
+        assertEquals("WEEK: $20.00  //  MONTH: $250.00 / $500 (50%)",
+                TaktoPrefs.formatExpenseBreakdown(20.0, 250.0, 500.0),
+                "Budget: half used");
+        assertEquals("WEEK: $50.00  //  MONTH: $600.00 / $500 (120%)",
+                TaktoPrefs.formatExpenseBreakdown(50.0, 600.0, 500.0),
+                "Budget: over budget");
     }
 
     private static List<String> readLines(File file) throws Exception {

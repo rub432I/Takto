@@ -374,6 +374,7 @@ public class MainActivity extends Activity {
                 ? new String[]{
                         "Sync Logseq Journal Now",
                         "Clock Format: " + TaktoPrefs.getClockModeLabel(this),
+                        "Metro Tiles",
                         "Hidden Apps (" + hiddenCount + ")",
                         "Change Logseq Folder (SAF)",
                         "Unlink Logseq SAF Folder"
@@ -381,6 +382,7 @@ public class MainActivity extends Activity {
                 : new String[]{
                         "Sync Logseq Journal Now",
                         "Clock Format: " + TaktoPrefs.getClockModeLabel(this),
+                        "Metro Tiles",
                         "Hidden Apps (" + hiddenCount + ")",
                         "Connect Logseq Folder (SAF)"
                 };
@@ -395,10 +397,12 @@ public class MainActivity extends Activity {
                         } else if (which == 1) {
                             showClockModeDialog();
                         } else if (which == 2) {
-                            showHiddenAppsDialog();
+                            showMetroTilesDialog();
                         } else if (which == 3) {
+                            showHiddenAppsDialog();
+                        } else if (which == 4) {
                             requestSafDirectoryAccess();
-                        } else if (which == 4 && safUri != null) {
+                        } else if (which == 5 && safUri != null) {
                             try {
                                 int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
                                 getContentResolver().releasePersistableUriPermission(safUri, flags);
@@ -411,6 +415,39 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showMetroTilesDialog() {
+        final String[] keys = new String[]{
+                TaktoPrefs.TILE_DEVICE,
+                TaktoPrefs.TILE_QUICK_LAUNCH,
+                TaktoPrefs.TILE_TASKS,
+                TaktoPrefs.TILE_TIMER,
+                TaktoPrefs.TILE_CONVERTER
+        };
+        final String[] labels = new String[]{
+                "Device Status & Torch",
+                "Quick Launch",
+                "Tasks",
+                "Focus Timer",
+                "Unit Converter"
+        };
+        final boolean[] checked = new boolean[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            checked[i] = TaktoPrefs.isTileVisible(this, keys[i]);
+        }
+
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Metro Dashboard Tiles")
+                .setMultiChoiceItems(labels, checked, new DialogInterface.OnMultiChoiceClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which, boolean isChecked) {
+                        TaktoPrefs.setTileVisible(MainActivity.this, keys[which], isChecked);
+                        metroView.applyTileVisibility();
+                    }
+                })
+                .setNegativeButton("Done", null)
                 .show();
     }
 

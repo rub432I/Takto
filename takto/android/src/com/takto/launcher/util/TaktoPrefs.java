@@ -30,9 +30,17 @@ public class TaktoPrefs {
     private static final String PREFS_NAME = "takto_prefs";
     private static final String KEY_CLOCK_MODE = "clock_mode";
     private static final String KEY_PINNED_APPS = "pinned_apps";
+    public static final String TILE_DEVICE = "device";
+    public static final String TILE_QUICK_LAUNCH = "quick_launch";
+    public static final String TILE_TASKS = "tasks";
+    public static final String TILE_TIMER = "timer";
+    public static final String TILE_CONVERTER = "converter";
+
     private static final String KEY_MONOCHROME_ICONS = "monochrome_icons";
     private static final String KEY_COLLAPSED_CATS = "collapsed_categories";
     private static final String KEY_HIDDEN_APPS = "hidden_apps";
+    private static final String KEY_MONTHLY_BUDGET = "monthly_budget";
+    private static final String KEY_TILE_PREFIX = "tile_visible_";
     private static final int MAX_PINNED_APPS = 6;
 
     public static String getClockMode(Context context) {
@@ -212,5 +220,39 @@ public class TaktoPrefs {
     public static void clearHiddenApps(Context context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().remove(KEY_HIDDEN_APPS).apply();
+    }
+
+    public static double getMonthlyBudget(Context context) {
+        float val = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getFloat(KEY_MONTHLY_BUDGET, 0f);
+        return val > 0f ? val : 0.0;
+    }
+
+    public static void setMonthlyBudget(Context context, double budget) {
+        float safe = budget > 0.0 ? (float) budget : 0f;
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putFloat(KEY_MONTHLY_BUDGET, safe).apply();
+    }
+
+    public static boolean isTileVisible(Context context, String tileKey) {
+        if (tileKey == null) return true;
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_TILE_PREFIX + tileKey, true);
+    }
+
+    public static void setTileVisible(Context context, String tileKey, boolean visible) {
+        if (tileKey == null) return;
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_TILE_PREFIX + tileKey, visible).apply();
+    }
+
+    public static String formatExpenseBreakdown(double weekTotal, double monthTotal, double monthlyBudget) {
+        if (monthlyBudget <= 0.0) {
+            return String.format(java.util.Locale.US, "WEEK: $%.2f  //  MONTH: $%.2f", weekTotal, monthTotal);
+        }
+        long pct = Math.round((monthTotal / monthlyBudget) * 100.0);
+        return String.format(java.util.Locale.US,
+                "WEEK: $%.2f  //  MONTH: $%.2f / $%.0f (%d%%)",
+                weekTotal, monthTotal, monthlyBudget, pct);
     }
 }
