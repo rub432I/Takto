@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -33,7 +35,10 @@ import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * MainActivity: Takto Launcher Root Activity
@@ -364,16 +369,19 @@ public class MainActivity extends Activity {
                 ? "SAF Folder Linked"
                 : (status == LogseqSync.StorageStatus.DIRECT_SHARED_WRITABLE ? "Direct Shared Storage" : "App-Private Fallback");
 
+        int hiddenCount = TaktoPrefs.getHiddenApps(this).size();
         String[] items = safUri != null
                 ? new String[]{
                         "Sync Logseq Journal Now",
                         "Clock Format: " + TaktoPrefs.getClockModeLabel(this),
+                        "Hidden Apps (" + hiddenCount + ")",
                         "Change Logseq Folder (SAF)",
                         "Unlink Logseq SAF Folder"
                 }
                 : new String[]{
                         "Sync Logseq Journal Now",
                         "Clock Format: " + TaktoPrefs.getClockModeLabel(this),
+                        "Hidden Apps (" + hiddenCount + ")",
                         "Connect Logseq Folder (SAF)"
                 };
 
@@ -387,8 +395,10 @@ public class MainActivity extends Activity {
                         } else if (which == 1) {
                             showClockModeDialog();
                         } else if (which == 2) {
+                            showHiddenAppsDialog();
+                        } else if (which == 3) {
                             requestSafDirectoryAccess();
-                        } else if (which == 3 && safUri != null) {
+                        } else if (which == 4 && safUri != null) {
                             try {
                                 int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
                                 getContentResolver().releasePersistableUriPermission(safUri, flags);
@@ -398,6 +408,49 @@ public class MainActivity extends Activity {
                             checkStorageAccess();
                             Toast.makeText(MainActivity.this, "SAF folder unlinked", Toast.LENGTH_SHORT).show();
                         }
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showHiddenAppsDialog() {
+        Set<String> hidden = TaktoPrefs.getHiddenApps(this);
+        if (hidden.isEmpty()) {
+            Toast.makeText(this, "No hidden apps", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final List<String> pkgs = new ArrayList<>(hidden);
+        Collections.sort(pkgs);
+        final PackageManager pm = getPackageManager();
+        final String[] labels = new String[pkgs.size()];
+        for (int i = 0; i < pkgs.size(); i++) {
+            String pkg = pkgs.get(i);
+            try {
+                ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                labels[i] = pm.getApplicationLabel(ai).toString() + " (" + pkg + ")";
+            } catch (Exception e) {
+                labels[i] = pkg;
+            }
+        }
+
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Hidden Apps (Tap to Unhide)")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String pkg = pkgs.get(which);
+                        TaktoPrefs.setAppHidden(MainActivity.this, pkg, false);
+                        drawerView.refreshFromPrefs();
+                        Toast.makeText(MainActivity.this, "Restored " + labels[which], Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setPositiveButton("Unhide All", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        TaktoPrefs.clearHiddenApps(MainActivity.this);
+                        drawerView.refreshFromPrefs();
+                        Toast.makeText(MainActivity.this, "All hidden apps restored", Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton("Close", null)

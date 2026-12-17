@@ -251,16 +251,27 @@ public class AppDrawerView extends ScrollView {
         return m > 0 ? (h + "h " + m + "m") : (h + "h");
     }
 
+    public void refreshFromPrefs() {
+        renderCategories();
+    }
+
     public void filter(String query) {
         this.currentQuery = query != null ? query.trim().toLowerCase(Locale.US) : "";
         renderCategories();
     }
 
     public AppEntry getTopMatch() {
+        Context ctx = getContext();
         if (currentQuery.isEmpty()) {
-            return allApps.isEmpty() ? null : allApps.get(0);
+            for (AppEntry app : allApps) {
+                if (!TaktoPrefs.isAppHidden(ctx, app.packageName)) {
+                    return app;
+                }
+            }
+            return null;
         }
         for (AppEntry app : allApps) {
+            if (TaktoPrefs.isAppHidden(ctx, app.packageName)) continue;
             if (app.label.toLowerCase(Locale.US).contains(currentQuery)
                     || app.packageName.toLowerCase(Locale.US).contains(currentQuery)) {
                 return app;
@@ -273,9 +284,16 @@ public class AppDrawerView extends ScrollView {
         Context ctx = getContext();
         categoriesContainer.removeAllViews();
 
+        List<AppEntry> visibleApps = new ArrayList<>();
+        for (AppEntry app : allApps) {
+            if (!TaktoPrefs.isAppHidden(ctx, app.packageName)) {
+                visibleApps.add(app);
+            }
+        }
+
         if (!currentQuery.isEmpty()) {
             List<AppEntry> matches = new ArrayList<>();
-            for (AppEntry app : allApps) {
+            for (AppEntry app : visibleApps) {
                 if (app.label.toLowerCase(Locale.US).contains(currentQuery)
                         || app.packageName.toLowerCase(Locale.US).contains(currentQuery)) {
                     matches.add(app);
@@ -289,7 +307,7 @@ public class AppDrawerView extends ScrollView {
         List<AppEntry> favorites = new ArrayList<>();
         List<AppEntry> mostUsed = new ArrayList<>();
 
-        for (AppEntry app : allApps) {
+        for (AppEntry app : visibleApps) {
             if (TaktoPrefs.isPinned(ctx, app.packageName)) {
                 favorites.add(app);
             }
@@ -313,7 +331,7 @@ public class AppDrawerView extends ScrollView {
         String[] order = new String[]{"Essentials", "Productivity", "Social", "Media", "Games", "Other"};
         for (String cat : order) {
             List<AppEntry> items = new ArrayList<>();
-            for (AppEntry app : allApps) {
+            for (AppEntry app : visibleApps) {
                 if (cat.equals(app.category)) {
                     items.add(app);
                 }
@@ -519,6 +537,7 @@ public class AppDrawerView extends ScrollView {
         }
         labels.add(isPinned ? "Unpin from Favorites" : "Pin to Favorites");
         labels.add("Monochrome Icons: " + (monochromeIcons ? "ON" : "OFF"));
+        labels.add("Hide from Drawer");
         labels.add("App Info");
         labels.add("Uninstall");
 
@@ -545,10 +564,18 @@ public class AppDrawerView extends ScrollView {
                                 TaktoPrefs.setMonochromeIcons(ctx, monochromeIcons);
                                 renderCategories();
                             } else if (idx == 3) {
+                                if (TaktoPrefs.isPinned(ctx, app.packageName)) {
+                                    TaktoPrefs.unpinApp(ctx, app.packageName);
+                                    if (pinChangeListener != null) pinChangeListener.onPinnedAppsChanged();
+                                }
+                                TaktoPrefs.setAppHidden(ctx, app.packageName, true);
+                                Toast.makeText(ctx, "Hid " + app.label + " (manage in Settings)", Toast.LENGTH_SHORT).show();
+                                renderCategories();
+                            } else if (idx == 4) {
                                 Intent infoIntent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                                 infoIntent.setData(Uri.parse("package:" + app.packageName));
                                 ctx.startActivity(infoIntent);
-                            } else if (idx == 4) {
+                            } else if (idx == 5) {
                                 Intent deleteIntent = new Intent(Intent.ACTION_DELETE);
                                 deleteIntent.setData(Uri.parse("package:" + app.packageName));
                                 ctx.startActivity(deleteIntent);

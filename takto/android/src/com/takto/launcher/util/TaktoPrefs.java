@@ -32,6 +32,7 @@ public class TaktoPrefs {
     private static final String KEY_PINNED_APPS = "pinned_apps";
     private static final String KEY_MONOCHROME_ICONS = "monochrome_icons";
     private static final String KEY_COLLAPSED_CATS = "collapsed_categories";
+    private static final String KEY_HIDDEN_APPS = "hidden_apps";
     private static final int MAX_PINNED_APPS = 6;
 
     public static String getClockMode(Context context) {
@@ -180,5 +181,36 @@ public class TaktoPrefs {
         }
         sp.edit().putStringSet(KEY_COLLAPSED_CATS, set).apply();
         return collapsed;
+    }
+
+    public static java.util.Set<String> getHiddenApps(Context context) {
+        java.util.Set<String> raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getStringSet(KEY_HIDDEN_APPS, new java.util.HashSet<String>());
+        return new java.util.HashSet<>(raw);
+    }
+
+    public static boolean isAppHidden(Context context, String packageName) {
+        if (packageName == null) return false;
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getStringSet(KEY_HIDDEN_APPS, new java.util.HashSet<String>())
+                .contains(packageName);
+    }
+
+    public static void setAppHidden(Context context, String packageName, boolean hidden) {
+        if (packageName == null || packageName.isEmpty()) return;
+        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        java.util.Set<String> set = new java.util.HashSet<>(
+                sp.getStringSet(KEY_HIDDEN_APPS, new java.util.HashSet<String>()));
+        if (hidden) {
+            set.add(packageName);
+        } else {
+            set.remove(packageName);
+        }
+        sp.edit().putStringSet(KEY_HIDDEN_APPS, set).apply();
+    }
+
+    public static void clearHiddenApps(Context context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().remove(KEY_HIDDEN_APPS).apply();
     }
 }

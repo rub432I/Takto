@@ -9,8 +9,13 @@ import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.os.BatteryManager;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.StatFs;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -56,6 +61,11 @@ public class MetroDashboardView extends ScrollView {
     private TextView statTasksView;
     private TextView statExpensesView;
     private TextView expenseBreakdownView;
+    private TextView deviceStatusView;
+    private TextView torchToggleBtn;
+    private boolean torchEnabled = false;
+    private String torchCameraId = null;
+    private CameraManager.TorchCallback torchCallback;
     private LinearLayout quickLaunchContainer;
     private LinearLayout taskContainer;
     private OnTaskActionListener taskListener;
@@ -190,6 +200,9 @@ public class MetroDashboardView extends ScrollView {
         expenseBreakdownView.setGravity(Gravity.END);
         expenseBreakdownView.setPadding(0, UiUtils.dpToPx(ctx, 6), 0, 0);
         contentLayout.addView(expenseBreakdownView);
+
+        // 2b. Compact Device Status & Torch Strip
+        contentLayout.addView(createDeviceStatusTile(ctx));
 
         // 3. Quick Action Tiles Container (Pinned Apps)
         TextView quickTitle = new TextView(ctx);
@@ -430,11 +443,14 @@ public class MetroDashboardView extends ScrollView {
         filter.addAction(Intent.ACTION_TIME_TICK);
         filter.addAction(Intent.ACTION_TIME_CHANGED);
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        filter.addAction(Intent.ACTION_BATTERY_CHANGED);
         try {
             getContext().registerReceiver(timeTickReceiver, filter);
         } catch (Exception ignored) {
         }
+        registerTorchCallback();
         updateTimeDisplay();
+        refreshDeviceStatus();
     }
 
     @Override
@@ -448,6 +464,14 @@ public class MetroDashboardView extends ScrollView {
             }
             timeTickReceiver = null;
         }
+        if (torchCallback != null) {
+            try {
+                CameraManager cm = (CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
+                if (cm != null) cm.unregisterTorchCallback(torchCallback);
+            } catch (Exception ignored) {
+            }
+            torchCallback = null;
+        }
     }
 
     private void updateTimeDisplay() {
@@ -455,6 +479,136 @@ public class MetroDashboardView extends ScrollView {
         Date now = new Date();
         clockView.setText(timeFormat.format(now));
         dateView.setText(dateFormat.format(now).toUpperCase(Locale.US));
+        refreshDeviceStatus();
+    }
+
+    private View createDeviceStatusTile(final Context ctx) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Theme.card(ctx));
+        int p = UiUtils.dpToPx(ctx, 12);
+        row.setPadding(p, p, p, p);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.setMargins(0, UiUtils.dpToPx(ctx, 10), 0, 0);
+        row.setLayoutParams(rowLp);
+
+        deviceStatusView = new TextView(ctx);
+        deviceStatusView.setText("BAT --%  ·  FREE -- GB");
+        deviceStatusView.setTextSize(Theme.TEXT_XS);
+        deviceStatusView.setTypeface(Typeface.MONOSPACE);
+        deviceStatusView.setTextColor(Theme.WHITE);
+        row.addView(deviceStatusView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        torchToggleBtn = createUtilityChip("TORCH OFF", "#FFFFFF");
+        LinearLayout.LayoutParams btnLp = (LinearLayout.LayoutParams) torchToggleBtn.getLayoutParams();
+        btnLp.setMargins(UiUtils.dpToPx(ctx, 8), 0, 0, 0);
+        torchToggleBtn.setLayoutParams(btnLp);
+        torchToggleBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleTorch();
+            }
+        });
+        row.addView(torchToggleBtn);
+        return row;
+    }
+
+    private void refreshDeviceStatus() {
+        if (deviceStatusView == null) return;
+        Context ctx = getContext();
+        int pct = -1;
+        boolean charging = false;
+        try {
+            Intent bat = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (bat != null) {
+                int level = bat.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                int scale = bat.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                int plugged = bat.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+                if (level >= 0 && scale > 0) {
+                    pct = (level * 100) / scale;
+                }
+                charging = plugged != 0;
+            }
+        } catch (Exception ignored) {
+        }
+
+        String freeStr = "--";
+        try {
+            StatFs stat = new StatFs(Environment.getDataDirectory().getPath());
+            double freeGb = stat.getAvailableBytes() / (1024.0 * 1024.0 * 1024.0);
+            freeStr = String.format(Locale.US, "%.1f GB", freeGb);
+        } catch (Exception ignored) {
+        }
+
+        String batStr = pct >= 0 ? (pct + "%" + (charging ? " ⚡" : "")) : "--%";
+        deviceStatusView.setText("BAT " + batStr + "  ·  FREE " + freeStr);
+    }
+
+    private String resolveTorchCameraId(CameraManager cm) {
+        if (torchCameraId != null) return torchCameraId;
+        try {
+            for (String id : cm.getCameraIdList()) {
+                Boolean hasFlash = cm.getCameraCharacteristics(id)
+                        .get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (Boolean.TRUE.equals(hasFlash)) {
+                    torchCameraId = id;
+                    return id;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private void registerTorchCallback() {
+        if (torchCallback != null) return;
+        try {
+            final CameraManager cm = (CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
+            if (cm == null) return;
+            final String camId = resolveTorchCameraId(cm);
+            if (camId == null) return;
+            torchCallback = new CameraManager.TorchCallback() {
+                @Override
+                public void onTorchModeChanged(String cameraId, boolean enabled) {
+                    if (camId.equals(cameraId)) {
+                        torchEnabled = enabled;
+                        updateTorchButton();
+                    }
+                }
+            };
+            cm.registerTorchCallback(torchCallback, timerHandler);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void toggleTorch() {
+        Context ctx = getContext();
+        try {
+            CameraManager cm = (CameraManager) ctx.getSystemService(Context.CAMERA_SERVICE);
+            if (cm == null) {
+                Toast.makeText(ctx, "Camera service unavailable", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String camId = resolveTorchCameraId(cm);
+            if (camId == null) {
+                Toast.makeText(ctx, "No flashlight hardware found", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            boolean next = !torchEnabled;
+            cm.setTorchMode(camId, next);
+            torchEnabled = next;
+            updateTorchButton();
+        } catch (Exception e) {
+            Toast.makeText(ctx, "Torch unavailable: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void updateTorchButton() {
+        if (torchToggleBtn == null) return;
+        torchToggleBtn.setText(torchEnabled ? "TORCH ON" : "TORCH OFF");
+        torchToggleBtn.setTextColor(torchEnabled ? Theme.ACCENT : Theme.WHITE);
     }
 
     private TextView createStatCard(String label, String value, String colorHex) {
