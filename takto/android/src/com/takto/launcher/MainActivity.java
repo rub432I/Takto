@@ -35,6 +35,7 @@ import com.takto.launcher.util.JournalStore;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
+import com.takto.launcher.util.TermuxBridge;
 import com.takto.launcher.util.UiUtils;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -50,6 +51,8 @@ import java.util.Set;
 public class MainActivity extends Activity {
 
     private static final int REQUEST_CODE_SAF = 4201;
+    private static final int REQUEST_CODE_TERMUX_PERM = 4202;
+    private String pendingTermuxCommand = null;
 
     private TaktoDbHelper dbHelper;
     private TaktoPager pager;
@@ -215,6 +218,13 @@ public class MainActivity extends Activity {
             }
         });
 
+        metroView.setOnTerminalAgentListener(new MetroDashboardView.OnTerminalAgentListener() {
+            @Override
+            public void onLaunchAgentInTermux(String rawCommand) {
+                dispatchTermuxCommand(rawCommand);
+            }
+        });
+
         threadView.setOnThreadActionListener(new InternalThreadView.OnThreadActionListener() {
             @Override
             public void onTaskToggled(final long taskId, final String content, final boolean isDone) {
@@ -318,6 +328,14 @@ public class MainActivity extends Activity {
             @Override
             public void onOpenSettings() {
                 showSettingsDialog();
+            }
+
+            @Override
+            public void onRunTerminalCommand(String command) {
+                if (currentPage != 0) {
+                    smoothScrollToPage(0);
+                }
+                metroView.executeTerminalCommand(command);
             }
         });
 
@@ -473,6 +491,39 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void dispatchTermuxCommand(String rawCommand) {
+        if (!TermuxBridge.isTermuxInstalled(this)) {
+            Toast.makeText(this, "Termux is not installed", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!TermuxBridge.hasRunCommandPermission(this)) {
+            pendingTermuxCommand = rawCommand;
+            TermuxBridge.requestRunCommandPermission(this, REQUEST_CODE_TERMUX_PERM);
+            return;
+        }
+        String shellCmd = TermuxBridge.buildAgentCommand(rawCommand);
+        boolean ok = TermuxBridge.launchInTermux(this, shellCmd, false);
+        if (!ok) {
+            Toast.makeText(this, "Enable allow-external-apps=true in Termux; opening Termux", Toast.LENGTH_LONG).show();
+            TermuxBridge.openTermuxApp(this);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_CODE_TERMUX_PERM) {
+            String cmd = pendingTermuxCommand;
+            pendingTermuxCommand = null;
+            if (cmd != null && TermuxBridge.hasRunCommandPermission(this)) {
+                dispatchTermuxCommand(cmd);
+            } else if (cmd != null) {
+                Toast.makeText(this, "Termux RUN_COMMAND permission denied; opening Termux", Toast.LENGTH_SHORT).show();
+                TermuxBridge.openTermuxApp(this);
+            }
+        }
+    }
+
     private void expandNotificationShade() {
         try {
             Object sbService = getSystemService("statusbar");
@@ -489,6 +540,7 @@ public class MainActivity extends Activity {
                 TaktoPrefs.TILE_DEVICE,
                 TaktoPrefs.TILE_NOTIFICATIONS,
                 TaktoPrefs.TILE_QUICK_LAUNCH,
+                TaktoPrefs.TILE_TERMINAL,
                 TaktoPrefs.TILE_TASKS,
                 TaktoPrefs.TILE_TIMER,
                 TaktoPrefs.TILE_CONVERTER
@@ -497,6 +549,7 @@ public class MainActivity extends Activity {
                 "Device Status & Torch",
                 "Notifications",
                 "Quick Launch",
+                "Terminal & Agent",
                 "Tasks",
                 "Focus Timer",
                 "Unit Converter"

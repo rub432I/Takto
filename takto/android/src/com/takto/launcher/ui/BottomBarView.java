@@ -28,6 +28,7 @@ public class BottomBarView extends LinearLayout {
         void onFilterApps(String query);
         void onLaunchTopMatch();
         void onOpenSettings();
+        void onRunTerminalCommand(String command);
     }
 
     private TextView modeIndicator;
@@ -231,6 +232,16 @@ public class BottomBarView extends LinearLayout {
             actionButton.setText("$");
             actionButton.setBackground(createButtonDrawable(true));
             if (listener != null) listener.onFilterApps("");
+        } else if (trimmed.startsWith(">") || trimmed.equals("agy") || trimmed.startsWith("agy ")
+                || trimmed.equals("claude") || trimmed.startsWith("claude ")) {
+            updatePrefixPills("");
+            String tag = trimmed.startsWith("agy") ? "AGY"
+                    : (trimmed.startsWith("claude") ? "CLAUDE" : "TERM");
+            modeIndicator.setText(tag);
+            modeIndicator.setTextColor(Theme.ACCENT);
+            actionButton.setText(">");
+            actionButton.setBackground(createButtonDrawable(true));
+            if (listener != null) listener.onFilterApps("");
         } else if (MathEvaluator.isPotentialMath(trimmed)) {
             updatePrefixPills("");
             String mathRes = MathEvaluator.evaluate(trimmed);
@@ -283,6 +294,12 @@ public class BottomBarView extends LinearLayout {
             String content = trimmed.substring(2).trim();
             if (!content.isEmpty() && listener != null) {
                 listener.onCaptureEntry("expense", content);
+                clearInput();
+            }
+        } else if (trimmed.startsWith(">") || trimmed.equals("agy") || trimmed.startsWith("agy ")
+                || trimmed.equals("claude") || trimmed.startsWith("claude ")) {
+            if (listener != null) {
+                listener.onRunTerminalCommand(trimmed);
                 clearInput();
             }
         } else if (currentMathResult != null) {

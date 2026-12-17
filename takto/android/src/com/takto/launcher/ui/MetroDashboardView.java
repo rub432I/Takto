@@ -36,6 +36,7 @@ import com.takto.launcher.service.TaktoNotificationService;
 import com.takto.launcher.util.AppExecutors;
 import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
+import com.takto.launcher.util.TermuxBridge;
 import com.takto.launcher.util.UiUtils;
 import com.takto.launcher.util.UnitConverter;
 import java.io.File;
@@ -55,6 +56,10 @@ public class MetroDashboardView extends ScrollView {
         void onTaskToggled(long taskId, String content, boolean isDone);
         void onTaskEdited(long taskId, String oldContent, String newContent);
         void onTaskDeleted(long taskId, String content);
+    }
+
+    public interface OnTerminalAgentListener {
+        void onLaunchAgentInTermux(String rawCommand);
     }
 
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("EEEE, MMMM dd, yyyy", Locale.US);
@@ -85,7 +90,12 @@ public class MetroDashboardView extends ScrollView {
     private View timerTileView;
     private TextView convTitleView;
     private View converterTileView;
+    private TextView terminalTitleView;
+    private View terminalTileView;
+    private TextView terminalOutputView;
+    private final StringBuilder terminalLog = new StringBuilder("$ ready (agy / claude / local sh)");
     private OnTaskActionListener taskListener;
+    private OnTerminalAgentListener terminalAgentListener;
     private BroadcastReceiver timeTickReceiver;
 
     // Focus Timer state
@@ -116,6 +126,10 @@ public class MetroDashboardView extends ScrollView {
 
     public void setOnTaskActionListener(OnTaskActionListener listener) {
         this.taskListener = listener;
+    }
+
+    public void setOnTerminalAgentListener(OnTerminalAgentListener listener) {
+        this.terminalAgentListener = listener;
     }
 
     private GradientDrawable createCardDrawable(String bgColor, String borderColor) {
@@ -227,6 +241,7 @@ public class MetroDashboardView extends ScrollView {
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_DEVICE), deviceStatusTile);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_NOTIFICATIONS), notifTitleView, notifContainer);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_QUICK_LAUNCH), quickTitleView, quickLaunchContainer);
+        setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_TERMINAL), terminalTitleView, terminalTileView);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_TASKS), taskSectionTitleView, taskContainer);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_TIMER), timerTitleView, timerTileView);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_CONVERTER), convTitleView, converterTileView);
@@ -537,6 +552,17 @@ public class MetroDashboardView extends ScrollView {
         converterTileView = createConverterTile(ctx);
         contentLayout.addView(converterTileView);
 
+        // 7. Native Terminal & Agent Tile (agy / claude / sh)
+        terminalTitleView = new TextView(ctx);
+        terminalTitleView.setText("Terminal & Agent");
+        terminalTitleView.setTextSize(Theme.TEXT_MD);
+        terminalTitleView.setTypeface(TaktoFont.bold(ctx));
+        terminalTitleView.setTextColor(Theme.WHITE);
+        terminalTitleView.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
+        contentLayout.addView(terminalTitleView);
+        terminalTileView = createTerminalTile(ctx);
+        contentLayout.addView(terminalTileView);
+
         applyTileVisibility();
         addView(contentLayout);
     }
@@ -696,6 +722,142 @@ public class MetroDashboardView extends ScrollView {
         card.addView(inputRow);
         card.addView(output);
         return card;
+    }
+
+    private View createTerminalTile(final Context ctx) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Theme.card(ctx));
+        int p = UiUtils.dpToPx(ctx, 14);
+        card.setPadding(p, p, p, p);
+
+        LinearLayout chipsRow = new LinearLayout(ctx);
+        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipsRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+
+        TextView agyBtn = createUtilityChip("AGY", "#E8EE00");
+        agyBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                executeTerminalCommand("agy");
+            }
+        });
+        chipsRow.addView(agyBtn);
+
+        TextView claudeBtn = createUtilityChip("CLAUDE", "#FFFFFF");
+        claudeBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                executeTerminalCommand("claude");
+            }
+        });
+        chipsRow.addView(claudeBtn);
+
+        TextView termuxBtn = createUtilityChip("TERMUX", "#8892B0");
+        termuxBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!TermuxBridge.openTermuxApp(ctx)) {
+                    Toast.makeText(ctx, "Termux not installed", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        chipsRow.addView(termuxBtn);
+
+        TextView clearBtn = createUtilityChip("CLEAR", "#8892B0");
+        clearBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                terminalLog.setLength(0);
+                terminalLog.append("$ ready");
+                if (terminalOutputView != null) {
+                    terminalOutputView.setText(terminalLog.toString());
+                }
+            }
+        });
+        chipsRow.addView(clearBtn);
+        card.addView(chipsRow);
+
+        LinearLayout inputRow = new LinearLayout(ctx);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        final EditText cmdInput = new EditText(ctx);
+        cmdInput.setHint("> command or agy <prompt>");
+        cmdInput.setHintTextColor(Color.parseColor("#5A6275"));
+        cmdInput.setTextColor(Color.WHITE);
+        cmdInput.setTextSize(12);
+        cmdInput.setTypeface(Typeface.MONOSPACE);
+        cmdInput.setSingleLine(true);
+        cmdInput.setBackgroundColor(Color.TRANSPARENT);
+        inputRow.addView(cmdInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        TextView runBtn = createUtilityChip("RUN", "#E8EE00");
+        runBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String cmd = cmdInput.getText().toString().trim();
+                if (!cmd.isEmpty()) {
+                    cmdInput.setText("");
+                    executeTerminalCommand(cmd);
+                }
+            }
+        });
+        inputRow.addView(runBtn);
+        card.addView(inputRow);
+
+        terminalOutputView = new TextView(ctx);
+        terminalOutputView.setText(terminalLog.toString());
+        terminalOutputView.setTextSize(11);
+        terminalOutputView.setTypeface(Typeface.MONOSPACE);
+        terminalOutputView.setTextColor(Color.parseColor("#C8D0E0"));
+        terminalOutputView.setPadding(0, UiUtils.dpToPx(ctx, 8), 0, 0);
+        terminalOutputView.setMaxLines(10);
+        card.addView(terminalOutputView);
+
+        return card;
+    }
+
+    public void executeTerminalCommand(final String rawCommand) {
+        String cmd = rawCommand != null ? rawCommand.trim() : "";
+        if (cmd.isEmpty()) return;
+
+        if (cmd.equals("agy") || cmd.startsWith("agy ")
+                || cmd.equals("claude") || cmd.startsWith("claude ")
+                || cmd.startsWith("termux ")) {
+            String forwarded = cmd.startsWith("termux ") ? cmd.substring(7).trim() : cmd;
+            appendTerminalLine("$ termux -> " + forwarded);
+            if (terminalAgentListener != null) {
+                terminalAgentListener.onLaunchAgentInTermux(forwarded);
+            }
+            return;
+        }
+
+        final String clean = cmd.startsWith(">") ? cmd.substring(1).trim() : cmd;
+        appendTerminalLine("$ " + clean);
+        AppExecutors.getInstance().diskIO().execute(new Runnable() {
+            @Override
+            public void run() {
+                final String result = TermuxBridge.runLocalShell(clean);
+                AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        appendTerminalLine(result);
+                    }
+                });
+            }
+        });
+    }
+
+    private void appendTerminalLine(String text) {
+        if (text == null || text.isEmpty()) return;
+        terminalLog.append('\n').append(text);
+        if (terminalLog.length() > 1400) {
+            terminalLog.delete(0, terminalLog.length() - 1000);
+        }
+        if (terminalOutputView != null) {
+            terminalOutputView.setText(terminalLog.toString());
+        }
     }
 
     private TextView createUtilityChip(String text, String colorHex) {

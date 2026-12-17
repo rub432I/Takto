@@ -40,10 +40,21 @@ public class TaktoPager extends ViewGroup {
 
     public TaktoPager(Context context) {
         super(context);
-        this.scroller = new Scroller(context, new DecelerateInterpolator(1.8f));
+        this.scroller = new Scroller(context, new DecelerateInterpolator(2.2f));
         ViewConfiguration vc = ViewConfiguration.get(context);
         this.touchSlop = vc.getScaledTouchSlop();
         this.minFlingVelocity = vc.getScaledMinimumFlingVelocity() * 2;
+    }
+
+    private void setChildrenHardwareLayer(boolean enabled) {
+        int layer = enabled ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE;
+        int count = getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = getChildAt(i);
+            if (child.getLayerType() != layer) {
+                child.setLayerType(layer, null);
+            }
+        }
     }
 
     public void setOnPageChangeListener(OnPageChangeListener listener) {
@@ -116,6 +127,7 @@ public class TaktoPager extends ViewGroup {
 
                 if (dx > touchSlop && dx > dy * 1.2f) {
                     isBeingDragged = true;
+                    setChildrenHardwareLayer(true);
                     lastX = x;
                     if (getParent() != null) {
                         getParent().requestDisallowInterceptTouchEvent(true);
@@ -237,9 +249,11 @@ public class TaktoPager extends ViewGroup {
         int dx = targetX - getScrollX();
 
         if (smooth) {
-            scroller.startScroll(getScrollX(), 0, dx, 0, 320);
+            setChildrenHardwareLayer(true);
+            scroller.startScroll(getScrollX(), 0, dx, 0, 280);
             postInvalidateOnAnimation();
         } else {
+            setChildrenHardwareLayer(false);
             scrollTo(targetX, 0);
             if (pageChangeListener != null) {
                 pageChangeListener.onPageSelected(currentPage);
@@ -253,6 +267,7 @@ public class TaktoPager extends ViewGroup {
             scrollTo(scroller.getCurrX(), scroller.getCurrY());
             postInvalidateOnAnimation();
         } else {
+            setChildrenHardwareLayer(false);
             int width = Math.max(1, getWidth());
             int settlingPage = Math.round((float) getScrollX() / width);
             if (settlingPage != currentPage) {

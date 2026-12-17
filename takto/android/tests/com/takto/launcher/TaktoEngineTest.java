@@ -6,6 +6,7 @@ import com.takto.launcher.ui.TaktoPager;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.MathEvaluator;
 import com.takto.launcher.util.TaktoPrefs;
+import com.takto.launcher.util.TermuxBridge;
 import com.takto.launcher.util.UnitConverter;
 import java.io.BufferedReader;
 import java.io.File;
@@ -39,6 +40,7 @@ public class TaktoEngineTest {
         testUnitConverter();
         testBudgetFormatting();
         testTagAndCsvHelpers();
+        testTermuxBridge();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -394,6 +396,21 @@ public class TaktoEngineTest {
         String csv = TaktoDbHelper.formatCsvRow(7L, 1700000000000L, "expense", "logged", 12.5, "Coffee, \"latte\"");
         boolean hasEscaped = csv.contains("\"12.50\"") || csv.contains(",12.50,\"Coffee, \"\"latte\"\"\"");
         assertEquals("true", String.valueOf(csv.startsWith("7,") && csv.endsWith(",12.50,\"Coffee, \"\"latte\"\"\"")), "CSV: row escaping");
+    }
+
+    private static void testTermuxBridge() {
+        assertEquals("export PATH=\"$HOME/.local/bin:$PATH\"; agy",
+                TermuxBridge.buildAgentCommand("agy"),
+                "Termux: agy bare");
+        assertEquals("export PATH=\"$HOME/.local/bin:$PATH\"; agy 'fix bug'",
+                TermuxBridge.buildAgentCommand("agy fix bug"),
+                "Termux: agy with prompt");
+        assertEquals("export PATH=\"$HOME/.local/bin:$PATH\"; claude 'it'\"'\"'s ok'",
+                TermuxBridge.buildAgentCommand("claude it's ok"),
+                "Termux: claude single-quote escape");
+        assertEquals("export PATH=\"$HOME/.local/bin:$PATH\"; ls -la",
+                TermuxBridge.buildAgentCommand("> ls -la"),
+                "Termux: strip > prefix");
     }
 
     private static List<String> readLines(File file) throws Exception {

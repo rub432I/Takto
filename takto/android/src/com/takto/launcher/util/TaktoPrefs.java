@@ -33,6 +33,7 @@ public class TaktoPrefs {
     public static final String TILE_DEVICE = "device";
     public static final String TILE_NOTIFICATIONS = "notifications";
     public static final String TILE_QUICK_LAUNCH = "quick_launch";
+    public static final String TILE_TERMINAL = "terminal";
     public static final String TILE_TASKS = "tasks";
     public static final String TILE_TIMER = "timer";
     public static final String TILE_CONVERTER = "converter";
