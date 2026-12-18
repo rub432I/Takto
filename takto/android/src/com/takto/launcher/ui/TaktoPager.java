@@ -25,6 +25,10 @@ public class TaktoPager extends ViewGroup {
         void onSwipeDown();
     }
 
+    public interface OnSwipeUpListener {
+        void onSwipeUp();
+    }
+
     private final Scroller scroller;
     private VelocityTracker velocityTracker;
     private final int touchSlop;
@@ -37,6 +41,7 @@ public class TaktoPager extends ViewGroup {
     private int currentPage = 1;
     private OnPageChangeListener pageChangeListener;
     private OnSwipeDownListener swipeDownListener;
+    private OnSwipeUpListener swipeUpListener;
 
     public TaktoPager(Context context) {
         super(context);
@@ -63,6 +68,10 @@ public class TaktoPager extends ViewGroup {
 
     public void setOnSwipeDownListener(OnSwipeDownListener listener) {
         this.swipeDownListener = listener;
+    }
+
+    public void setOnSwipeUpListener(OnSwipeUpListener listener) {
+        this.swipeUpListener = listener;
     }
 
     public int getCurrentPage() {
@@ -137,13 +146,16 @@ public class TaktoPager extends ViewGroup {
 
             case MotionEvent.ACTION_CANCEL:
             case MotionEvent.ACTION_UP:
-                if (!isBeingDragged && swipeDownListener != null) {
+                if (!isBeingDragged) {
                     float totalDy = ev.getY() - downY;
                     float totalDx = Math.abs(ev.getX() - downX);
                     View activeChild = getChildAt(currentPage);
                     boolean atTop = activeChild == null || !activeChild.canScrollVertically(-1);
-                    if (atTop && totalDy > UiUtils.dpToPx(getContext(), 90) && totalDy > totalDx * 1.6f) {
+                    boolean atBottom = activeChild == null || !activeChild.canScrollVertically(1);
+                    if (swipeDownListener != null && atTop && totalDy > UiUtils.dpToPx(getContext(), 90) && totalDy > totalDx * 1.6f) {
                         swipeDownListener.onSwipeDown();
+                    } else if (swipeUpListener != null && atBottom && -totalDy > UiUtils.dpToPx(getContext(), 80) && -totalDy > totalDx * 1.6f) {
+                        swipeUpListener.onSwipeUp();
                     }
                 }
                 isBeingDragged = false;

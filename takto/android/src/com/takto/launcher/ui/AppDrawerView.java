@@ -70,6 +70,12 @@ public class AppDrawerView extends FrameLayout {
         void onAppLongPressed(AppEntry app);
     }
 
+    public interface OnDrawerNavListener {
+        void onOpenAzDrawer();
+        void onCloseAzDrawer();
+        void onOpenStream();
+    }
+
     public static class AppEntry {
         public String label;
         public String packageName;
@@ -81,6 +87,11 @@ public class AppDrawerView extends FrameLayout {
     private OnAppPinChangeListener pinChangeListener;
     private OnAppLaunchedListener appLaunchedListener;
     private OnAppLongPressListener appLongPressListener;
+    private OnDrawerNavListener drawerNavListener;
+    private boolean fixedAzMode = false;
+    private LinearLayout alphaPickerOverlay;
+    private TextView drawerTitleView;
+    private TextView streamBtn;
     private final List<AppEntry> allApps = new ArrayList<>();
     private final LruCache<String, Drawable> iconCache = new LruCache<>(96);
     private final ColorMatrixColorFilter monoFilter;
@@ -148,6 +159,25 @@ public class AppDrawerView extends FrameLayout {
         this.appLongPressListener = listener;
     }
 
+    public void setOnDrawerNavListener(OnDrawerNavListener listener) {
+        this.drawerNavListener = listener;
+    }
+
+    public void setFixedAzMode(boolean fixedAz) {
+        this.fixedAzMode = fixedAz;
+        this.azMode = fixedAz;
+        if (drawerTitleView != null) {
+            drawerTitleView.setText(fixedAz ? "All Apps" : "Home");
+        }
+        if (modeToggleBtn != null) {
+            modeToggleBtn.setText(fixedAz ? "↓ Home" : "A–Z ↑");
+        }
+        if (streamBtn != null) {
+            streamBtn.setVisibility(fixedAz ? View.GONE : View.VISIBLE);
+        }
+        renderCategories();
+    }
+
     private void init() {
         final Context ctx = getContext();
         setBackgroundColor(Theme.BG);
@@ -169,15 +199,34 @@ public class AppDrawerView extends FrameLayout {
         headerBar.setGravity(Gravity.CENTER_VERTICAL);
         headerBar.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 10));
 
-        TextView drawerTitle = new TextView(ctx);
-        drawerTitle.setText("Apps");
-        drawerTitle.setTextSize(Theme.TEXT_XL);
-        drawerTitle.setTypeface(TaktoFont.bold(ctx));
-        drawerTitle.setTextColor(Theme.WHITE);
-        headerBar.addView(drawerTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        drawerTitleView = new TextView(ctx);
+        drawerTitleView.setText(fixedAzMode ? "All Apps" : "Home");
+        drawerTitleView.setTextSize(Theme.TEXT_XL);
+        drawerTitleView.setTypeface(TaktoFont.bold(ctx));
+        drawerTitleView.setTextColor(Theme.WHITE);
+        headerBar.addView(drawerTitleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        streamBtn = new TextView(ctx);
+        streamBtn.setText("Stream");
+        streamBtn.setTextSize(Theme.TEXT_XS);
+        streamBtn.setTypeface(TaktoFont.bold(ctx));
+        streamBtn.setTextColor(Theme.WHITE);
+        streamBtn.setBackground(Theme.pill(ctx, false));
+        streamBtn.setPadding(UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 5));
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sLp.setMargins(0, 0, UiUtils.dpToPx(ctx, 8), 0);
+        streamBtn.setLayoutParams(sLp);
+        streamBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (drawerNavListener != null) drawerNavListener.onOpenStream();
+            }
+        });
+        headerBar.addView(streamBtn);
 
         modeToggleBtn = new TextView(ctx);
-        modeToggleBtn.setText(azMode ? "A–Z" : "CAT");
+        modeToggleBtn.setText(fixedAzMode ? "↓ Home" : "A–Z ↑");
         modeToggleBtn.setTextSize(Theme.TEXT_XS);
         modeToggleBtn.setTypeface(TaktoFont.bold(ctx));
         modeToggleBtn.setTextColor(Theme.BLACK);
@@ -186,11 +235,17 @@ public class AppDrawerView extends FrameLayout {
         modeToggleBtn.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                azMode = !azMode;
-                TaktoPrefs.setAzDrawerMode(ctx, azMode);
-                modeToggleBtn.setText(azMode ? "A–Z" : "CAT");
-                scrollView.scrollTo(0, 0);
-                renderCategories();
+                if (fixedAzMode) {
+                    if (drawerNavListener != null) drawerNavListener.onCloseAzDrawer();
+                } else if (drawerNavListener != null) {
+                    drawerNavListener.onOpenAzDrawer();
+                } else {
+                    azMode = !azMode;
+                    TaktoPrefs.setAzDrawerMode(ctx, azMode);
+                    modeToggleBtn.setText(azMode ? "A–Z" : "CAT");
+                    scrollView.scrollTo(0, 0);
+                    renderCategories();
+                }
             }
         });
         headerBar.addView(modeToggleBtn);
@@ -257,6 +312,21 @@ public class AppDrawerView extends FrameLayout {
         bLp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
         bLp.setMargins(0, 0, UiUtils.dpToPx(ctx, 40), UiUtils.dpToPx(ctx, 40));
         addView(letterBubble, bLp);
+
+        alphaPickerOverlay = new LinearLayout(ctx);
+        alphaPickerOverlay.setOrientation(LinearLayout.VERTICAL);
+        alphaPickerOverlay.setGravity(Gravity.CENTER);
+        alphaPickerOverlay.setBackgroundColor(android.graphics.Color.parseColor("#EA000000"));
+        alphaPickerOverlay.setPadding(UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 40), UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 40));
+        alphaPickerOverlay.setVisibility(View.GONE);
+        alphaPickerOverlay.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                alphaPickerOverlay.setVisibility(View.GONE);
+            }
+        });
+        addView(alphaPickerOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         reloadApps();
         registerPackageReceiver();
@@ -597,8 +667,14 @@ public class AppDrawerView extends FrameLayout {
         }
 
         for (Map.Entry<String, List<AppEntry>> sec : azMap.entrySet()) {
-            String key = sec.getKey();
+            final String key = sec.getKey();
             View header = addCategorySection(ctx, key, sec.getValue(), false, 5);
+            header.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showAlphabetPicker();
+                }
+            });
             azSectionHeaders.put(key, header);
             azSectionKeys.add(key);
 
@@ -612,6 +688,61 @@ public class AppDrawerView extends FrameLayout {
             scrubberView.addView(idxTv);
         }
         scrubberView.setVisibility(azSectionKeys.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void showAlphabetPicker() {
+        if (azSectionKeys.isEmpty()) return;
+        Context ctx = getContext();
+        alphaPickerOverlay.removeAllViews();
+
+        TextView title = new TextView(ctx);
+        title.setText("Jump to");
+        title.setTextSize(Theme.TEXT_LG);
+        title.setTypeface(TaktoFont.bold(ctx));
+        title.setTextColor(Theme.ACCENT);
+        title.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 16));
+        alphaPickerOverlay.addView(title);
+
+        int cols = 4;
+        int gap = UiUtils.dpToPx(ctx, 10);
+        for (int i = 0; i < azSectionKeys.size(); i += cols) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setWeightSum((float) cols);
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rLp.setMargins(0, 0, 0, gap);
+            for (int c = 0; c < cols; c++) {
+                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, UiUtils.dpToPx(ctx, 56), 1.0f);
+                if (c < cols - 1) cLp.setMargins(0, 0, gap, 0);
+                if (i + c < azSectionKeys.size()) {
+                    final String key = azSectionKeys.get(i + c);
+                    TextView cell = new TextView(ctx);
+                    cell.setText(key);
+                    cell.setTextSize(20);
+                    cell.setTypeface(TaktoFont.bold(ctx));
+                    cell.setTextColor(Theme.WHITE);
+                    cell.setBackground(Theme.card(ctx));
+                    cell.setGravity(Gravity.CENTER);
+                    cell.setOnClickListener(new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            alphaPickerOverlay.setVisibility(View.GONE);
+                            View target = azSectionHeaders.get(key);
+                            if (target != null) {
+                                scrollView.smoothScrollTo(0, target.getTop());
+                            }
+                        }
+                    });
+                    UiUtils.attachPressAnimation(cell);
+                    row.addView(cell, cLp);
+                } else {
+                    row.addView(new View(ctx), cLp);
+                }
+            }
+            alphaPickerOverlay.addView(row, rLp);
+        }
+        alphaPickerOverlay.setVisibility(View.VISIBLE);
     }
 
     private View addCategorySection(final Context ctx, final String title, List<AppEntry> apps, boolean collapsible, int cols) {

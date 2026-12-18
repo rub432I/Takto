@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
     private MetroDashboardView metroView;
     private InternalThreadView threadView;
     private AppDrawerView drawerView;
+    private AppDrawerView azDrawerOverlay;
     private ConversationsView conversationsView;
     private SearchOverlayView searchOverlay;
     private AppSheetView appSheetView;
@@ -148,15 +149,14 @@ public class MainActivity extends Activity {
         contentVertical.addView(storageWarningBanner, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 3. Custom TaktoPager (Pure ViewGroup touch interception)
+        // 3. Custom TaktoPager: [0: Metro Tools/Widgets] <-> [1: Home (Categories/Favorites)] <-> [2: Conversations]
         pager = new TaktoPager(this);
         metroView = new MetroDashboardView(this);
-        threadView = new InternalThreadView(this);
         drawerView = new AppDrawerView(this);
+        drawerView.setFixedAzMode(false);
         conversationsView = new ConversationsView(this);
 
         pager.addView(metroView);
-        pager.addView(threadView);
         pager.addView(drawerView);
         pager.addView(conversationsView);
 
@@ -164,6 +164,17 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
 
         rootLayout.addView(contentVertical, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        azDrawerOverlay = new AppDrawerView(this);
+        azDrawerOverlay.setFixedAzMode(true);
+        azDrawerOverlay.setVisibility(View.GONE);
+        rootLayout.addView(azDrawerOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        threadView = new InternalThreadView(this);
+        threadView.setVisibility(View.GONE);
+        rootLayout.addView(threadView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         searchOverlay = new SearchOverlayView(this);
@@ -194,6 +205,7 @@ public class MainActivity extends Activity {
         metroView.setClipToPadding(false);
         threadView.setClipToPadding(false);
         drawerView.setClipToPadding(false);
+        azDrawerOverlay.setClipToPadding(false);
         conversationsView.setClipToPadding(false);
         bottomBar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override
@@ -205,6 +217,7 @@ public class MainActivity extends Activity {
                     metroView.setPadding(0, 0, 0, pad);
                     threadView.setPadding(0, 0, 0, pad);
                     drawerView.setPadding(0, 0, 0, pad);
+                    azDrawerOverlay.setPadding(0, 0, 0, pad);
                     conversationsView.setPadding(0, 0, 0, pad);
                 }
             }
@@ -263,6 +276,7 @@ public class MainActivity extends Activity {
         }
         if (drawerView != null) {
             drawerView.refreshFromPrefs();
+            if (azDrawerOverlay != null) azDrawerOverlay.refreshFromPrefs();
         }
         if (bottomBar != null) {
             bottomBar.refreshDock();
@@ -525,6 +539,15 @@ public class MainActivity extends Activity {
             }
         });
 
+        pager.setOnSwipeUpListener(new TaktoPager.OnSwipeUpListener() {
+            @Override
+            public void onSwipeUp() {
+                if (currentPage == 1 && azDrawerOverlay != null) {
+                    azDrawerOverlay.setVisibility(View.VISIBLE);
+                }
+            }
+        });
+
         metroView.setOnTaskActionListener(new MetroDashboardView.OnTaskActionListener() {
             @Override
             public void onTaskToggled(final long taskId, final String content, final boolean isDone) {
@@ -609,6 +632,44 @@ public class MainActivity extends Activity {
             }
         });
 
+        AppDrawerView.OnDrawerNavListener navListener = new AppDrawerView.OnDrawerNavListener() {
+            @Override
+            public void onOpenAzDrawer() {
+                if (azDrawerOverlay != null) azDrawerOverlay.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onCloseAzDrawer() {
+                if (azDrawerOverlay != null) azDrawerOverlay.setVisibility(View.GONE);
+            }
+
+            @Override
+            public void onOpenStream() {
+                if (threadView != null) threadView.setVisibility(View.VISIBLE);
+            }
+        };
+        drawerView.setOnDrawerNavListener(navListener);
+        azDrawerOverlay.setOnDrawerNavListener(navListener);
+        azDrawerOverlay.setOnAppLaunchedListener(new AppDrawerView.OnAppLaunchedListener() {
+            @Override
+            public void onAppLaunched(AppDrawerView.AppEntry app) {
+                launchPackageGated(app.packageName, app.label, app.category);
+            }
+        });
+        azDrawerOverlay.setOnAppLongPressListener(new AppDrawerView.OnAppLongPressListener() {
+            @Override
+            public void onAppLongPressed(AppDrawerView.AppEntry app) {
+                showRatioPillMenuForApp(app);
+            }
+        });
+        azDrawerOverlay.setOnAppPinChangeListener(new AppDrawerView.OnAppPinChangeListener() {
+            @Override
+            public void onPinnedAppsChanged() {
+                metroView.refreshQuickLaunch();
+                if (bottomBar != null) bottomBar.refreshDock();
+            }
+        });
+
         searchOverlay.setOnSearchActionListener(new SearchOverlayView.OnSearchActionListener() {
             @Override
             public void onOpenApp(String packageName) {
@@ -630,6 +691,7 @@ public class MainActivity extends Activity {
             @Override
             public void onAppStateChanged() {
                 drawerView.refreshFromPrefs();
+            if (azDrawerOverlay != null) azDrawerOverlay.refreshFromPrefs();
                 conversationsView.refresh();
                 bottomBar.refreshDock();
             }
@@ -1031,6 +1093,7 @@ public class MainActivity extends Activity {
                             metroView.applyTileVisibility();
                             metroView.refreshQuickLaunch();
                             drawerView.refreshFromPrefs();
+            if (azDrawerOverlay != null) azDrawerOverlay.refreshFromPrefs();
                             refreshAllViews();
                             Toast.makeText(MainActivity.this,
                                     "Restored " + finalKeys + " prefs" + (finalDb ? " + DB" : ""),
@@ -1158,6 +1221,7 @@ public class MainActivity extends Activity {
                         String pkg = pkgs.get(which);
                         TaktoPrefs.setAppHidden(MainActivity.this, pkg, false);
                         drawerView.refreshFromPrefs();
+            if (azDrawerOverlay != null) azDrawerOverlay.refreshFromPrefs();
                         Toast.makeText(MainActivity.this, "Restored " + labels[which], Toast.LENGTH_SHORT).show();
                     }
                 })
@@ -1166,6 +1230,7 @@ public class MainActivity extends Activity {
                     public void onClick(DialogInterface dialog, int which) {
                         TaktoPrefs.clearHiddenApps(MainActivity.this);
                         drawerView.refreshFromPrefs();
+            if (azDrawerOverlay != null) azDrawerOverlay.refreshFromPrefs();
                         Toast.makeText(MainActivity.this, "All hidden apps restored", Toast.LENGTH_SHORT).show();
                     }
                 })
@@ -1300,6 +1365,7 @@ public class MainActivity extends Activity {
         }
         if (drawerView != null) {
             drawerView.refreshFromPrefs();
+            if (azDrawerOverlay != null) azDrawerOverlay.refreshFromPrefs();
         }
         if (bottomBar != null) {
             bottomBar.refreshDock();
@@ -1416,6 +1482,7 @@ public class MainActivity extends Activity {
                 TaktoPrefs.togglePinnedApp(MainActivity.this, app.label, app.packageName);
                 bottomBar.refreshDock();
                 drawerView.refreshFromPrefs();
+            if (azDrawerOverlay != null) azDrawerOverlay.refreshFromPrefs();
             }
         }));
         items.add(new PillMenu.ActionItem("App dashboard", false, new Runnable() {
@@ -1439,6 +1506,7 @@ public class MainActivity extends Activity {
                 setWindowBlur(false);
                 TaktoPrefs.setPackageLocked(MainActivity.this, app.packageName, !locked);
                 drawerView.refreshFromPrefs();
+            if (azDrawerOverlay != null) azDrawerOverlay.refreshFromPrefs();
                 conversationsView.refresh();
                 Toast.makeText(MainActivity.this, (!locked ? "Locked " : "Unlocked ") + app.label, Toast.LENGTH_SHORT).show();
             }
@@ -1449,6 +1517,7 @@ public class MainActivity extends Activity {
                 setWindowBlur(false);
                 TaktoPrefs.setAppHidden(MainActivity.this, app.packageName, true);
                 drawerView.refreshFromPrefs();
+            if (azDrawerOverlay != null) azDrawerOverlay.refreshFromPrefs();
             }
         }));
         items.add(new PillMenu.ActionItem("App info", false, new Runnable() {
@@ -1508,6 +1577,14 @@ public class MainActivity extends Activity {
         }
         if (searchOverlay != null && searchOverlay.getVisibility() == View.VISIBLE) {
             searchOverlay.setVisibility(View.GONE);
+            return;
+        }
+        if (azDrawerOverlay != null && azDrawerOverlay.getVisibility() == View.VISIBLE) {
+            azDrawerOverlay.setVisibility(View.GONE);
+            return;
+        }
+        if (threadView != null && threadView.getVisibility() == View.VISIBLE) {
+            threadView.setVisibility(View.GONE);
             return;
         }
         if (bottomBar != null && bottomBar.hasInput()) {
