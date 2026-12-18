@@ -39,6 +39,7 @@ public class InternalThreadView extends ScrollView {
         void onEntryEdited(long entryId, String type, String oldContent, String newContent);
         void onEntryDeleted(long entryId, String type, String content);
         void onDateChanged(LocalDate newDate);
+        void onCloseStream();
     }
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US);
@@ -81,7 +82,8 @@ public class InternalThreadView extends ScrollView {
     private void init() {
         Context ctx = getContext();
         setVerticalScrollBarEnabled(false);
-        setBackgroundColor(Color.BLACK);
+        setBackgroundColor(Theme.BG);
+        setClickable(true);
 
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -134,6 +136,20 @@ public class InternalThreadView extends ScrollView {
         headerRow.addView(prevBtn);
         headerRow.addView(dateLabel);
         headerRow.addView(nextDayBtn);
+
+        TextView closeHomeBtn = createNavButton("HOME");
+        closeHomeBtn.setTextColor(Theme.ACCENT);
+        LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chLp.setMargins(UiUtils.dpToPx(ctx, 8), 0, 0, 0);
+        closeHomeBtn.setLayoutParams(chLp);
+        closeHomeBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (actionListener != null) actionListener.onCloseStream();
+            }
+        });
+        headerRow.addView(closeHomeBtn);
         root.addView(headerRow);
         updateDateLabel();
 

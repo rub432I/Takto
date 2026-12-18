@@ -181,6 +181,7 @@ public class AppDrawerView extends FrameLayout {
     private void init() {
         final Context ctx = getContext();
         setBackgroundColor(Theme.BG);
+        setClickable(true);
 
         scrollView = new ScrollView(ctx);
         scrollView.setVerticalScrollBarEnabled(false);
@@ -589,7 +590,8 @@ public class AppDrawerView extends FrameLayout {
             for (AppEntry app : visibleApps) {
                 String override = TaktoPrefs.getAppCategoryOverride(ctx, app.packageName);
                 String effectiveCat = override != null ? override : app.category;
-                if (cat.equals(effectiveCat)) {
+                // On Home (!fixedAzMode), only show curated drawers: Essentials + user-customized overrides.
+                if (cat.equals(effectiveCat) && ("Essentials".equals(cat) || override != null)) {
                     items.add(app);
                 }
             }

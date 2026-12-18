@@ -608,6 +608,11 @@ public class MainActivity extends Activity {
             public void onDateChanged(LocalDate newDate) {
                 syncFromLogseqAsync(LogseqSync.formatJournalFileName(newDate), false);
             }
+
+            @Override
+            public void onCloseStream() {
+                if (threadView != null) threadView.setVisibility(View.GONE);
+            }
         });
 
         drawerView.setOnAppPinChangeListener(new AppDrawerView.OnAppPinChangeListener() {
@@ -1379,6 +1384,12 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (azDrawerOverlay != null) azDrawerOverlay.setVisibility(View.GONE);
+        if (threadView != null) threadView.setVisibility(View.GONE);
+        if (searchOverlay != null) searchOverlay.setVisibility(View.GONE);
+        if (pillMenu != null) pillMenu.dismiss();
+        if (appSheetView != null) appSheetView.setVisibility(View.GONE);
+        setWindowBlur(false);
         if (bottomBar != null) {
             bottomBar.clearInput();
         }

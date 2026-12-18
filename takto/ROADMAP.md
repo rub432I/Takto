@@ -25,4 +25,7 @@
 
 ### Phase 4: Biometric Lock, Motion & Conversations (4th Page)
 - [ ] **BiometricGate + `FingerprintLockView`:** `BiometricPrompt` (API 28+, `USE_BIOMETRIC`) / `KeyguardManager` fallback (API 26–27), per-app/category locks, 1.5s `PathMeasure.getSegment` concentric ridge + rotating shackle animation, reduce-motion toggle.
-- [ ] **Conversations Page (4th Pager Page):** Fed by `TaktoNotificationService` (`MessagingStyle`, `EXTRA_CONVERSATION_TITLE`, `EXTRA_MESSAGES`, `getLargeIcon` avatars, `RemoteInput` inline reply, SQLite thread persistence).
+- [x] **Conversations Page (Right Page):** Fed by `TaktoNotificationService` (`MessagingStyle`, `EXTRA_CONVERSATION_TITLE`, `EXTRA_MESSAGES`, `EXTRA_IS_GROUP_CONVERSATION`, `RemoteInput` inline reply, SQLite thread persistence).
+
+### Phase 5: User-Generated AI Plugins (Left Metro Page)
+- [ ] **AI Plugin Zone:** Copyable base plugin prompt/spec inside Takto so users can generate custom tiles/tools with any AI agent, paste the code into a dedicated repeatable plugin zone on the Left Metro page with custom names, and run them safely in-app.
