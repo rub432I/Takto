@@ -41,6 +41,7 @@ public class BottomBarView extends LinearLayout {
     }
 
     private LinearLayout dockRow;
+    private LinearLayout prefixPillsRow;
     private TextView modeIndicator;
     private TextView pillJournal;
     private TextView pillTask;
@@ -72,7 +73,7 @@ public class BottomBarView extends LinearLayout {
         setOrientation(VERTICAL);
         GradientDrawable fadeBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.TRANSPARENT, Theme.SCRIM, Theme.BLACK});
+                new int[]{Color.TRANSPARENT, Theme.BLACK, Theme.BLACK});
         setBackground(fadeBg);
         setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14));
 
@@ -91,17 +92,17 @@ public class BottomBarView extends LinearLayout {
         refreshDock();
 
         // 1. Tappable prefix pills (j note, t task, $ exp) + contextual mode indicator
-        LinearLayout topRow = new LinearLayout(ctx);
-        topRow.setOrientation(HORIZONTAL);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
-        topRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+        prefixPillsRow = new LinearLayout(ctx);
+        prefixPillsRow.setOrientation(HORIZONTAL);
+        prefixPillsRow.setGravity(Gravity.CENTER_VERTICAL);
+        prefixPillsRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
 
         pillJournal = createPrefixPill("j note", "j ");
         pillTask = createPrefixPill("t task", "t ");
         pillExpense = createPrefixPill("$ exp", "$ ");
-        topRow.addView(pillJournal);
-        topRow.addView(pillTask);
-        topRow.addView(pillExpense);
+        prefixPillsRow.addView(pillJournal);
+        prefixPillsRow.addView(pillTask);
+        prefixPillsRow.addView(pillExpense);
 
         modeIndicator = new TextView(ctx);
         modeIndicator.setText("");
@@ -110,8 +111,8 @@ public class BottomBarView extends LinearLayout {
         modeIndicator.setTextColor(Theme.ACCENT);
         modeIndicator.setGravity(Gravity.END);
         modeIndicator.setSingleLine(true);
-        topRow.addView(modeIndicator, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.0f));
-        addView(topRow);
+        prefixPillsRow.addView(modeIndicator, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.0f));
+        addView(prefixPillsRow);
 
         // 2. Ratio-style rounded pill search/capture bar
         LinearLayout inputRow = new LinearLayout(ctx);
@@ -430,6 +431,15 @@ public class BottomBarView extends LinearLayout {
             UiUtils.attachPressAnimation(slot);
             dockRow.addView(slot);
         }
+    }
+
+    public void setCurrentPage(int pageIndex) {
+        if (searchInput == null) return;
+        boolean isConvos = (pageIndex == 2);
+        if (prefixPillsRow != null) {
+            prefixPillsRow.setVisibility(isConvos ? GONE : VISIBLE);
+        }
+        searchInput.setHint(isConvos ? "Tap to search conversations..." : "Tap to search or capture...");
     }
 
     public boolean hasInput() {

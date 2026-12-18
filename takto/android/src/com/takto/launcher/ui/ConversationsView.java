@@ -33,7 +33,8 @@ public class ConversationsView extends ScrollView {
     private TextView pillUnread;
     private TextView pillIndividual;
     private TextView pillGroup;
-    private String activeFilter = "all"; // all, unread, group
+    private String activeFilter = "all"; // all, unread, individual, group
+    private String searchQuery = "";
 
     public ConversationsView(Context context) {
         super(context);
@@ -123,6 +124,11 @@ public class ConversationsView extends ScrollView {
         return tv;
     }
 
+    public void filter(String query) {
+        this.searchQuery = query != null ? query.trim().toLowerCase(java.util.Locale.US) : "";
+        refresh();
+    }
+
     public void refresh() {
         if (listContainer == null) return;
         final Context ctx = getContext();
@@ -135,6 +141,11 @@ public class ConversationsView extends ScrollView {
             if (TaktoPrefs.isPackageLocked(ctx, item.packageName)) continue;
             if ("group".equals(activeFilter) && !item.isGroup) continue;
             if ("individual".equals(activeFilter) && item.isGroup) continue;
+            if (!searchQuery.isEmpty()) {
+                String t = item.title != null ? item.title.toLowerCase(java.util.Locale.US) : "";
+                String b = item.text != null ? item.text.toLowerCase(java.util.Locale.US) : "";
+                if (!t.contains(searchQuery) && !b.contains(searchQuery)) continue;
+            }
             visible.add(item);
         }
 

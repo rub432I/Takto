@@ -75,13 +75,13 @@ public class PillMenu extends FrameLayout {
             pill.setTypeface(TaktoFont.bold(ctx));
             pill.setTextColor(item.accent ? Theme.BLACK : Theme.WHITE);
             pill.setBackground(UiUtils.flatCard(ctx, item.accent ? Theme.ACCENT : Theme.CARD, Theme.RADIUS_PILL));
-            int px = UiUtils.dpToPx(ctx, 22);
-            int py = UiUtils.dpToPx(ctx, 11);
+            int px = UiUtils.dpToPx(ctx, 18);
+            int py = UiUtils.dpToPx(ctx, 9);
             pill.setPadding(px, py, px, py);
             pill.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    UiUtils.dpToPx(ctx, 220), ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+                    UiUtils.dpToPx(ctx, 176), ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 6));
             pill.setLayoutParams(lp);
             pill.setOnClickListener(new OnClickListener() {
                 @Override

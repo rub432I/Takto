@@ -197,10 +197,14 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         fingerprintOverlay = new FingerprintLockView(this);
-        fingerprintOverlay.setBackgroundColor(Color.parseColor("#DD000000"));
+        fingerprintOverlay.setBackground(Theme.card(this));
+        int fpPad = UiUtils.dpToPx(this, 10);
+        fingerprintOverlay.setPadding(fpPad, fpPad, fpPad, fpPad);
         fingerprintOverlay.setVisibility(View.GONE);
-        rootLayout.addView(fingerprintOverlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        int fpSize = UiUtils.dpToPx(this, 72);
+        FrameLayout.LayoutParams fpLp = new FrameLayout.LayoutParams(fpSize, fpSize);
+        fpLp.gravity = Gravity.CENTER;
+        rootLayout.addView(fingerprintOverlay, fpLp);
 
         metroView.setClipToPadding(false);
         threadView.setClipToPadding(false);
@@ -213,7 +217,7 @@ public class MainActivity extends Activity {
                                        int oldLeft, int oldTop, int oldRight, int oldBottom) {
                 int barHeight = bottom - top;
                 if (barHeight > 0) {
-                    int pad = barHeight + UiUtils.dpToPx(MainActivity.this, 12);
+                    int pad = barHeight + UiUtils.dpToPx(MainActivity.this, 24);
                     metroView.setPadding(0, 0, 0, pad);
                     threadView.setPadding(0, 0, 0, pad);
                     drawerView.setPadding(0, 0, 0, pad);
@@ -683,7 +687,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onSelectQuery(String query) {
-                searchOverlay.updateQuery(query, dbHelper);
+                searchOverlay.updateQuery(query, dbHelper, drawerView.getMatchingApps(query));
             }
 
             @Override
@@ -740,9 +744,16 @@ public class MainActivity extends Activity {
 
             @Override
             public void onFilterApps(String query) {
+                if (currentPage == 2 && conversationsView != null) {
+                    conversationsView.filter(query);
+                    return;
+                }
                 drawerView.filter(query);
+                if (azDrawerOverlay != null && azDrawerOverlay.getVisibility() == View.VISIBLE) {
+                    azDrawerOverlay.filter(query);
+                }
                 if (searchOverlay != null && searchOverlay.getVisibility() == View.VISIBLE) {
-                    searchOverlay.updateQuery(query, dbHelper);
+                    searchOverlay.updateQuery(query, dbHelper, drawerView.getMatchingApps(query));
                 }
                 if (TaktoPrefs.isAutoLaunchSingleMatch(MainActivity.this)
                         && query != null && !query.trim().isEmpty()
@@ -795,7 +806,7 @@ public class MainActivity extends Activity {
             public void onSearchFocusChanged(boolean hasFocus) {
                 if (searchOverlay == null) return;
                 if (hasFocus && currentPage == 1) {
-                    searchOverlay.updateQuery("", dbHelper);
+                    searchOverlay.updateQuery("", dbHelper, drawerView.getMatchingApps(""));
                     searchOverlay.setVisibility(View.VISIBLE);
                 }
             }
@@ -1499,7 +1510,16 @@ public class MainActivity extends Activity {
         items.add(new PillMenu.ActionItem("App dashboard", false, new Runnable() {
             @Override
             public void run() {
-                setWindowBlur(true);
+                items.add(new PillMenu.ActionItem("Uninstall", false, new Runnable() {
+            @Override
+            public void run() {
+                setWindowBlur(false);
+                Intent i = new Intent(Intent.ACTION_DELETE);
+                i.setData(Uri.parse("package:" + app.packageName));
+                startActivity(i);
+            }
+        }));
+        setWindowBlur(true);
                 appSheetView.showForApp(app.packageName, app.label);
             }
         }));
@@ -1536,6 +1556,15 @@ public class MainActivity extends Activity {
             public void run() {
                 setWindowBlur(false);
                 Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                i.setData(Uri.parse("package:" + app.packageName));
+                startActivity(i);
+            }
+        }));
+        items.add(new PillMenu.ActionItem("Uninstall", false, new Runnable() {
+            @Override
+            public void run() {
+                setWindowBlur(false);
+                Intent i = new Intent(Intent.ACTION_DELETE);
                 i.setData(Uri.parse("package:" + app.packageName));
                 startActivity(i);
             }

@@ -1,6 +1,7 @@
 package com.takto.launcher.ui;
 
 import android.Manifest;
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -37,6 +38,7 @@ public class SearchOverlayView extends ScrollView {
     }
 
     private LinearLayout container;
+    private LinearLayout appsContainer;
     private LinearLayout contactsRow;
     private LinearLayout entriesContainer;
     private TextView webSearchCard;
@@ -54,7 +56,8 @@ public class SearchOverlayView extends ScrollView {
 
     private void init() {
         Context ctx = getContext();
-        setBackgroundColor(Color.parseColor("#EB000000"));
+        setBackgroundColor(Theme.BLACK);
+        setClickable(true);
         setVerticalScrollBarEnabled(false);
         setVisibility(GONE);
 
@@ -105,6 +108,22 @@ public class SearchOverlayView extends ScrollView {
         });
         container.addView(webSearchCard, wLp);
 
+        TextView aTitle = new TextView(ctx);
+        aTitle.setText("APPS");
+        aTitle.setTextSize(Theme.TEXT_XS);
+        aTitle.setTypeface(TaktoFont.bold(ctx));
+        aTitle.setTextColor(Theme.MUTED);
+        aTitle.setPadding(0, UiUtils.dpToPx(ctx, 2), 0, UiUtils.dpToPx(ctx, 6));
+        container.addView(aTitle);
+
+        appsContainer = new LinearLayout(ctx);
+        appsContainer.setOrientation(LinearLayout.HORIZONTAL);
+        appsContainer.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 12));
+        HorizontalScrollView aScroll = new HorizontalScrollView(ctx);
+        aScroll.setHorizontalScrollBarEnabled(false);
+        aScroll.addView(appsContainer);
+        container.addView(aScroll);
+
         TextView cTitle = new TextView(ctx);
         cTitle.setText("STARRED CONTACTS");
         cTitle.setTextSize(Theme.TEXT_XS);
@@ -135,7 +154,7 @@ public class SearchOverlayView extends ScrollView {
         addView(container);
     }
 
-    public void updateQuery(final String query, final TaktoDbHelper db) {
+    public void updateQuery(final String query, final TaktoDbHelper db, List<AppDrawerView.AppEntry> matchingApps) {
         currentQuery = query != null ? query.trim() : "";
         Context ctx = getContext();
         String engine = TaktoPrefs.getSearchEngine(ctx);
@@ -144,6 +163,7 @@ public class SearchOverlayView extends ScrollView {
                 ? ("Default Search Engine: " + host)
                 : ("Search " + host + " for \"" + currentQuery + "\" →"));
 
+        renderApps(matchingApps);
         loadStarredContactsAsync();
         if (db != null) {
             AppExecutors.getInstance().diskIO().execute(new Runnable() {
@@ -160,6 +180,43 @@ public class SearchOverlayView extends ScrollView {
                     });
                 }
             });
+        }
+    }
+
+    private void renderApps(List<AppDrawerView.AppEntry> apps) {
+        Context ctx = getContext();
+        appsContainer.removeAllViews();
+        if (apps == null || apps.isEmpty()) {
+            TextView none = new TextView(ctx);
+            none.setText(currentQuery.isEmpty() ? "Type to search apps..." : "No matching apps");
+            none.setTextSize(Theme.TEXT_XS);
+            none.setTextColor(Theme.MUTED);
+            appsContainer.addView(none);
+            return;
+        }
+        int limit = Math.min(8, apps.size());
+        for (int i = 0; i < limit; i++) {
+            final AppDrawerView.AppEntry app = apps.get(i);
+            boolean topHit = (i == 0 && !currentQuery.isEmpty());
+            TextView pill = new TextView(ctx);
+            pill.setText(app.label);
+            pill.setTextSize(Theme.TEXT_SM);
+            pill.setTypeface(TaktoFont.bold(ctx));
+            pill.setTextColor(topHit ? Theme.BLACK : Theme.WHITE);
+            pill.setBackground(UiUtils.flatCard(ctx, topHit ? Theme.ACCENT : Theme.CARD, Theme.RADIUS_TILE));
+            pill.setPadding(UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, UiUtils.dpToPx(ctx, 8), 0);
+            pill.setLayoutParams(lp);
+            pill.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (listener != null) listener.onOpenApp(app.packageName);
+                }
+            });
+            UiUtils.attachPressAnimation(pill);
+            appsContainer.addView(pill);
         }
     }
 
@@ -197,9 +254,17 @@ public class SearchOverlayView extends ScrollView {
         if (ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             contactsRow.removeAllViews();
             TextView hint = new TextView(ctx);
-            hint.setText("Grant Contacts permission in Android Settings to show starred contacts");
+            hint.setText("Tap to grant Contacts access for starred contacts →");
             hint.setTextSize(Theme.TEXT_XS);
-            hint.setTextColor(Theme.MUTED);
+            hint.setTextColor(Theme.ACCENT);
+            hint.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (ctx instanceof Activity) {
+                        ((Activity) ctx).requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, 4302);
+                    }
+                }
+            });
             contactsRow.addView(hint);
             return;
         }

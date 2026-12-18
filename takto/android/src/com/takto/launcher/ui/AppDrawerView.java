@@ -278,7 +278,6 @@ public class AppDrawerView extends FrameLayout {
 
         categoriesContainer = new LinearLayout(ctx);
         categoriesContainer.setOrientation(LinearLayout.VERTICAL);
-        UiUtils.enableSmoothLayout(categoriesContainer);
         rootContainer.addView(categoriesContainer);
 
         scrollView.addView(rootContainer);
@@ -314,19 +313,25 @@ public class AppDrawerView extends FrameLayout {
         bLp.setMargins(0, 0, UiUtils.dpToPx(ctx, 40), UiUtils.dpToPx(ctx, 40));
         addView(letterBubble, bLp);
 
+        ScrollView alphaScroll = new ScrollView(ctx);
+        alphaScroll.setVerticalScrollBarEnabled(false);
+        alphaScroll.setClipToPadding(false);
+        alphaScroll.setBackgroundColor(android.graphics.Color.parseColor("#F0000000"));
+        alphaScroll.setPadding(UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 40), UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 180));
+        alphaScroll.setVisibility(View.GONE);
+
         alphaPickerOverlay = new LinearLayout(ctx);
         alphaPickerOverlay.setOrientation(LinearLayout.VERTICAL);
         alphaPickerOverlay.setGravity(Gravity.CENTER);
-        alphaPickerOverlay.setBackgroundColor(android.graphics.Color.parseColor("#EA000000"));
-        alphaPickerOverlay.setPadding(UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 40), UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 40));
-        alphaPickerOverlay.setVisibility(View.GONE);
-        alphaPickerOverlay.setOnClickListener(new OnClickListener() {
+        alphaScroll.addView(alphaPickerOverlay);
+        alphaScroll.setTag("alpha_scroll");
+        alphaScroll.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                alphaPickerOverlay.setVisibility(View.GONE);
+                v.setVisibility(View.GONE);
             }
         });
-        addView(alphaPickerOverlay, new FrameLayout.LayoutParams(
+        addView(alphaScroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         reloadApps();
@@ -484,6 +489,24 @@ public class AppDrawerView extends FrameLayout {
     public void filter(String query) {
         this.currentQuery = query != null ? query.trim().toLowerCase(Locale.US) : "";
         renderCategories();
+    }
+
+    public List<AppEntry> getMatchingApps(String query) {
+        Context ctx = getContext();
+        String q = query != null ? query.trim().toLowerCase(Locale.US) : "";
+        List<AppEntry> res = new ArrayList<>();
+        for (AppEntry app : allApps) {
+            if (TaktoPrefs.isAppHidden(ctx, app.packageName)) continue;
+            if (q.isEmpty()) {
+                if (app.usageMinutes > 0 || TaktoPrefs.isPinned(ctx, app.packageName)) {
+                    res.add(app);
+                }
+            } else if (app.label.toLowerCase(Locale.US).contains(q)
+                    || app.packageName.toLowerCase(Locale.US).contains(q)) {
+                res.add(app);
+            }
+        }
+        return res;
     }
 
     public int getMatchingAppsCount() {
@@ -729,7 +752,8 @@ public class AppDrawerView extends FrameLayout {
                     cell.setOnClickListener(new OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            alphaPickerOverlay.setVisibility(View.GONE);
+                            View alphaScroll = findViewWithTag("alpha_scroll");
+                            if (alphaScroll != null) alphaScroll.setVisibility(View.GONE);
                             View target = azSectionHeaders.get(key);
                             if (target != null) {
                                 scrollView.smoothScrollTo(0, target.getTop());
@@ -744,7 +768,8 @@ public class AppDrawerView extends FrameLayout {
             }
             alphaPickerOverlay.addView(row, rLp);
         }
-        alphaPickerOverlay.setVisibility(View.VISIBLE);
+        View alphaScroll = findViewWithTag("alpha_scroll");
+        if (alphaScroll != null) alphaScroll.setVisibility(View.VISIBLE);
     }
 
     private View addCategorySection(final Context ctx, final String title, List<AppEntry> apps, boolean collapsible, int cols) {
@@ -754,6 +779,8 @@ public class AppDrawerView extends FrameLayout {
         LinearLayout headerRow = new LinearLayout(ctx);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setMinimumHeight(UiUtils.dpToPx(ctx, 44));
+        headerRow.setClickable(true);
         headerRow.setPadding(UiUtils.dpToPx(ctx, 2), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 2), UiUtils.dpToPx(ctx, 10));
 
         TextView titleTv = new TextView(ctx);
@@ -763,7 +790,7 @@ public class AppDrawerView extends FrameLayout {
         titleTv.setTextColor(Theme.WHITE);
         headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
-        String rightStr = totalMins > 0 ? formatMinutes(totalMins) : (apps.size() + "");
+        String rightStr = totalMins > 0 ? formatMinutes(totalMins) : (apps.size() + " apps");
         TextView metaTv = new TextView(ctx);
         metaTv.setText(rightStr);
         metaTv.setTextSize(Theme.TEXT_XS);
@@ -777,7 +804,6 @@ public class AppDrawerView extends FrameLayout {
         gridHolder.setVisibility(collapsed ? View.GONE : View.VISIBLE);
 
         if (collapsible) {
-            UiUtils.attachPressAnimation(headerRow);
             headerRow.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -816,7 +842,8 @@ public class AppDrawerView extends FrameLayout {
     }
 
     private View createAppTile(final Context ctx, final AppEntry app) {
-        boolean isTopApp = maxUsageMins > 0 && app.packageName.equals(topUsedPackage);
+        boolean isTopApp = !fixedAzMode && maxUsageMins > 0 && app.packageName.equals(topUsedPackage);
+        boolean isLocked = TaktoPrefs.isPackageLocked(ctx, app.packageName);
         LinearLayout tile = new LinearLayout(ctx);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
@@ -871,7 +898,7 @@ public class AppDrawerView extends FrameLayout {
         }
 
         TextView label = new TextView(ctx);
-        label.setText(app.label);
+        label.setText((isLocked ? "🔒 " : "") + app.label);
         label.setTextSize(Theme.TEXT_XS);
         label.setTypeface(TaktoFont.medium(ctx));
         label.setTextColor(isTopApp ? Theme.BLACK : Theme.WHITE);
