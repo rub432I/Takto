@@ -173,7 +173,15 @@ public class AppDrawerView extends FrameLayout {
             modeToggleBtn.setText(fixedAz ? "↓ Home" : "A–Z ↑");
         }
         if (streamBtn != null) {
-            streamBtn.setVisibility(fixedAz ? View.GONE : View.VISIBLE);
+            streamBtn.setVisibility(View.GONE);
+        }
+        if (rootContainer != null) {
+            Context ctx = getContext();
+            rootContainer.setPadding(
+                    UiUtils.dpToPx(ctx, 16),
+                    UiUtils.dpToPx(ctx, fixedAz ? 36 : 6),
+                    UiUtils.dpToPx(ctx, 22),
+                    UiUtils.dpToPx(ctx, fixedAz ? 110 : 6));
         }
         renderCategories();
     }
@@ -207,24 +215,15 @@ public class AppDrawerView extends FrameLayout {
         drawerTitleView.setTextColor(Theme.WHITE);
         headerBar.addView(drawerTitleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
+        if (!fixedAzMode) {
+            rootContainer.setPadding(
+                    UiUtils.dpToPx(ctx, 16),
+                    UiUtils.dpToPx(ctx, 8),
+                    UiUtils.dpToPx(ctx, 22),
+                    UiUtils.dpToPx(ctx, 12));
+        }
         streamBtn = new TextView(ctx);
-        streamBtn.setText("Stream");
-        streamBtn.setTextSize(Theme.TEXT_XS);
-        streamBtn.setTypeface(TaktoFont.bold(ctx));
-        streamBtn.setTextColor(Theme.WHITE);
-        streamBtn.setBackground(Theme.pill(ctx, false));
-        streamBtn.setPadding(UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 5));
-        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sLp.setMargins(0, 0, UiUtils.dpToPx(ctx, 8), 0);
-        streamBtn.setLayoutParams(sLp);
-        streamBtn.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (drawerNavListener != null) drawerNavListener.onOpenStream();
-            }
-        });
-        headerBar.addView(streamBtn);
+        streamBtn.setVisibility(View.GONE);
 
         modeToggleBtn = new TextView(ctx);
         modeToggleBtn.setText(fixedAzMode ? "↓ Home" : "A–Z ↑");
@@ -316,8 +315,9 @@ public class AppDrawerView extends FrameLayout {
         ScrollView alphaScroll = new ScrollView(ctx);
         alphaScroll.setVerticalScrollBarEnabled(false);
         alphaScroll.setClipToPadding(false);
-        alphaScroll.setBackgroundColor(android.graphics.Color.parseColor("#F0000000"));
-        alphaScroll.setPadding(UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 40), UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 180));
+        alphaScroll.setClickable(true);
+        alphaScroll.setBackgroundColor(Theme.BG == android.graphics.Color.TRANSPARENT ? Theme.BLACK : Theme.BG);
+        alphaScroll.setPadding(UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 48), UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 180));
         alphaScroll.setVisibility(View.GONE);
 
         alphaPickerOverlay = new LinearLayout(ctx);

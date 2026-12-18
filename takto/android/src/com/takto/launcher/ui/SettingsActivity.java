@@ -335,11 +335,12 @@ public class SettingsActivity extends Activity {
 
     private void showSurfacePicker() {
         new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                .setTitle("Surface Theme")
+                .setTitle("Linux / Surface Theme")
                 .setItems(TaktoPrefs.SURFACE_NAMES, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         TaktoPrefs.setSurfaceThemeIndex(SettingsActivity.this, which);
+                        TaktoPrefs.setAccentColor(SettingsActivity.this, TaktoPrefs.SURFACE_ACCENTS[which]);
                         renderSettings();
                     }
                 })

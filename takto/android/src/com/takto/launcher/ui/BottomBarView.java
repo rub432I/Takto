@@ -38,6 +38,7 @@ public class BottomBarView extends LinearLayout {
         void onRunTerminalCommand(String command);
         void onOpenHelp();
         void onSearchFocusChanged(boolean hasFocus);
+        void onSwipeUpFromBar();
     }
 
     private LinearLayout dockRow;
@@ -71,11 +72,8 @@ public class BottomBarView extends LinearLayout {
     private void init() {
         Context ctx = getContext();
         setOrientation(VERTICAL);
-        GradientDrawable fadeBg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.TRANSPARENT, Theme.BLACK, Theme.BLACK});
-        setBackground(fadeBg);
-        setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14));
+        setBackgroundColor(Theme.BG == Color.TRANSPARENT ? Theme.BLACK : Theme.BG);
+        setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14));
 
         // 0. Ratio 5-App Dock (pinned apps + unread dots)
         dockRow = new LinearLayout(ctx);
@@ -372,9 +370,19 @@ public class BottomBarView extends LinearLayout {
         dockRow.setVisibility(VISIBLE);
         Map<String, Integer> counts = TaktoNotificationService.getCountsByPackage();
         Map<String, Long> usageMins = AppDrawerView.queryTodayUsageMinutes(ctx);
-        int limit = Math.min(5, pinned.size());
+        List<TaktoPrefs.PinnedApp> validPinned = new java.util.ArrayList<>();
+        for (TaktoPrefs.PinnedApp pa : pinned) {
+            if (ctx.getPackageManager().getLaunchIntentForPackage(pa.packageName) != null) {
+                validPinned.add(pa);
+            }
+        }
+        if (validPinned.isEmpty()) {
+            dockRow.setVisibility(GONE);
+            return;
+        }
+        int limit = Math.min(5, validPinned.size());
         for (int i = 0; i < limit; i++) {
-            final TaktoPrefs.PinnedApp pa = pinned.get(i);
+            final TaktoPrefs.PinnedApp pa = validPinned.get(i);
             LinearLayout slot = new LinearLayout(ctx);
             slot.setOrientation(VERTICAL);
             slot.setGravity(Gravity.CENTER);
@@ -440,6 +448,26 @@ public class BottomBarView extends LinearLayout {
             prefixPillsRow.setVisibility(isConvos ? GONE : VISIBLE);
         }
         searchInput.setHint(isConvos ? "Tap to search conversations..." : "Tap to search or capture...");
+    }
+
+    private float barDownY;
+    private float barDownX;
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        int action = ev.getActionMasked();
+        if (action == android.view.MotionEvent.ACTION_DOWN) {
+            barDownX = ev.getX();
+            barDownY = ev.getY();
+        } else if (action == android.view.MotionEvent.ACTION_UP) {
+            float dy = barDownY - ev.getY();
+            float dx = Math.abs(ev.getX() - barDownX);
+            if (listener != null && dy > UiUtils.dpToPx(getContext(), 55) && dy > dx * 1.4f) {
+                listener.onSwipeUpFromBar();
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     public boolean hasInput() {

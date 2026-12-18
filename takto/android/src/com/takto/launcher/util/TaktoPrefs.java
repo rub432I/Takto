@@ -72,13 +72,20 @@ public class TaktoPrefs {
             0xFFE8EE00, 0xFF00E5FF, 0xFF00E676, 0xFFFF5252, 0xFFFFFFFF
     };
     public static final String[] SURFACE_NAMES = new String[]{
-            "OLED Black", "Obsidian Slate", "Warm Charcoal"
+            "Pure OLED Black", "Tokyo Night", "Catppuccin Mocha", "Gruvbox Dark",
+            "Nord", "Dracula", "Rosé Pine", "Kanagawa", "Everforest", "One Dark"
     };
     public static final int[] SURFACE_BGS = new int[]{
-            0xFF000000, 0xFF0B0E14, 0xFF141210
+            0xFF000000, 0xFF1A1B26, 0xFF1E1E2E, 0xFF282828,
+            0xFF2E3440, 0xFF282A36, 0xFF191724, 0xFF1F1F28, 0xFF2D353B, 0xFF282C34
     };
     public static final int[] SURFACE_CARDS = new int[]{
-            0xFF1C1C1E, 0xFF171C26, 0xFF211E1B
+            0xFF1C1C1E, 0xFF24283B, 0xFF313244, 0xFF3C3836,
+            0xFF3B4252, 0xFF44475A, 0xFF26233A, 0xFF2A2A37, 0xFF3D484D, 0xFF353B45
+    };
+    public static final int[] SURFACE_ACCENTS = new int[]{
+            0xFFE8EE00, 0xFF7AA2F7, 0xFFCBA6F7, 0xFFFABD2F,
+            0xFF88C0D0, 0xFFFF79C6, 0xFFEBBCBA, 0xFF7E9CD8, 0xFFA7C080, 0xFF61AFEF
     };
     private static final int MAX_PINNED_APPS = 6;
 
@@ -326,10 +333,28 @@ public class TaktoPrefs {
         editor.apply();
     }
 
+    public static String getNatoTimeZoneLetter(java.time.ZoneId zone, java.time.Instant instant) {
+        int offsetSec = zone.getRules().getOffset(instant).getTotalSeconds();
+        int hours = Math.round(offsetSec / 3600.0f);
+        if (hours == 0) return "Z";
+        if (hours >= 1 && hours <= 9) {
+            return String.valueOf((char) ('A' + (hours - 1)));
+        }
+        if (hours >= 10 && hours <= 12) {
+            return String.valueOf((char) ('K' + (hours - 10)));
+        }
+        if (hours <= -1 && hours >= -12) {
+            return String.valueOf((char) ('N' + (-hours - 1)));
+        }
+        return "Z";
+    }
+
     public static String formatMilitaryDtg(long epochMillis, java.time.ZoneId zone) {
-        java.time.ZonedDateTime zdt = java.time.Instant.ofEpochMilli(epochMillis).atZone(zone);
-        String formatted = zdt.format(java.time.format.DateTimeFormatter.ofPattern("ddHHmmss MMM yy", java.util.Locale.US));
-        return formatted.toUpperCase(java.util.Locale.US);
+        java.time.Instant inst = java.time.Instant.ofEpochMilli(epochMillis);
+        java.time.ZonedDateTime zdt = inst.atZone(zone);
+        String dtgTime = zdt.format(java.time.format.DateTimeFormatter.ofPattern("ddHHmmss", java.util.Locale.US));
+        String dtgDate = zdt.format(java.time.format.DateTimeFormatter.ofPattern(" MMM yy", java.util.Locale.US));
+        return (dtgTime + getNatoTimeZoneLetter(zone, inst) + dtgDate).toUpperCase(java.util.Locale.US);
     }
 
     public static List<String> getWorldClockZones(Context context) {

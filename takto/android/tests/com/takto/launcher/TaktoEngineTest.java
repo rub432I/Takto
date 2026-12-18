@@ -420,11 +420,20 @@ public class TaktoEngineTest {
     }
 
     private static void testDtgAndWorldClock() {
-        // 2026-12-18T05:32:45Z = 1797571965000L
+        // 2026-12-18T05:32:45Z
         long ts = java.time.Instant.parse("2026-12-18T05:32:45Z").toEpochMilli();
-        assertEquals("18053245 DEC 26",
+        assertEquals("18053245Z DEC 26",
                 TaktoPrefs.formatMilitaryDtg(ts, java.time.ZoneId.of("UTC")),
-                "DTG: UTC format with seconds");
+                "DTG: UTC Zulu format with seconds");
+        assertEquals("18113245F DEC 26",
+                TaktoPrefs.formatMilitaryDtg(ts, java.time.ZoneId.of("Asia/Dhaka")),
+                "DTG: UTC+6 Foxtrot format with seconds");
+        assertEquals("K",
+                TaktoPrefs.getNatoTimeZoneLetter(java.time.ZoneId.of("UTC+10"), java.time.Instant.ofEpochMilli(ts)),
+                "DTG: UTC+10 skips J -> K");
+        assertEquals("Y",
+                TaktoPrefs.getNatoTimeZoneLetter(java.time.ZoneId.of("UTC-12"), java.time.Instant.ofEpochMilli(ts)),
+                "DTG: UTC-12 -> Y");
 
         List<String> zones = java.util.Arrays.asList("UTC", "Asia/Tokyo");
         assertEquals("UTC 05:32  ·  TYO 14:32",

@@ -24,6 +24,7 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -36,6 +37,7 @@ import com.takto.launcher.ui.AppSheetView;
 import com.takto.launcher.ui.BottomBarView;
 import com.takto.launcher.ui.ConversationsView;
 import com.takto.launcher.ui.FingerprintLockView;
+import com.takto.launcher.ui.HomePageView;
 import com.takto.launcher.ui.InternalThreadView;
 import com.takto.launcher.ui.MetroDashboardView;
 import com.takto.launcher.ui.OnboardingActivity;
@@ -87,6 +89,7 @@ public class MainActivity extends Activity {
     private FrameLayout rootLayout;
     private TaktoPager pager;
     private MetroDashboardView metroView;
+    private HomePageView homePageView;
     private InternalThreadView threadView;
     private AppDrawerView drawerView;
     private AppDrawerView azDrawerOverlay;
@@ -149,15 +152,17 @@ public class MainActivity extends Activity {
         contentVertical.addView(storageWarningBanner, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 3. Custom TaktoPager: [0: Metro Tools/Widgets] <-> [1: Home (Categories/Favorites)] <-> [2: Conversations]
+        // 3. Custom TaktoPager: [0: Metro Tools/Widgets] <-> [1: Home (Thread Top + Curated Drawers Bottom)] <-> [2: Conversations]
         pager = new TaktoPager(this);
         metroView = new MetroDashboardView(this);
+        threadView = new InternalThreadView(this);
         drawerView = new AppDrawerView(this);
         drawerView.setFixedAzMode(false);
+        homePageView = new HomePageView(this, threadView, drawerView);
         conversationsView = new ConversationsView(this);
 
         pager.addView(metroView);
-        pager.addView(drawerView);
+        pager.addView(homePageView);
         pager.addView(conversationsView);
 
         contentVertical.addView(pager, new LinearLayout.LayoutParams(
@@ -170,11 +175,6 @@ public class MainActivity extends Activity {
         azDrawerOverlay.setFixedAzMode(true);
         azDrawerOverlay.setVisibility(View.GONE);
         rootLayout.addView(azDrawerOverlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        threadView = new InternalThreadView(this);
-        threadView.setVisibility(View.GONE);
-        rootLayout.addView(threadView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         searchOverlay = new SearchOverlayView(this);
@@ -211,6 +211,30 @@ public class MainActivity extends Activity {
         drawerView.setClipToPadding(false);
         azDrawerOverlay.setClipToPadding(false);
         conversationsView.setClipToPadding(false);
+        rootLayout.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int topInset;
+                int navInset;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    topInset = insets.getInsets(WindowInsets.Type.statusBars()).top;
+                    navInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                } else {
+                    topInset = insets.getSystemWindowInsetTop();
+                    navInset = insets.getSystemWindowInsetBottom();
+                }
+                contentVertical.setPadding(0, topInset, 0, 0);
+                azDrawerOverlay.setPadding(0, topInset, 0, 0);
+                searchOverlay.setPadding(0, topInset, 0, 0);
+                appSheetView.setPadding(0, topInset, 0, navInset);
+                pillMenu.setPadding(0, topInset, 0, navInset);
+                bottomBar.setPadding(UiUtils.dpToPx(MainActivity.this, 16),
+                        UiUtils.dpToPx(MainActivity.this, 10),
+                        UiUtils.dpToPx(MainActivity.this, 16),
+                        UiUtils.dpToPx(MainActivity.this, 14) + navInset);
+                return insets;
+            }
+        });
         bottomBar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override
             public void onLayoutChange(View v, int left, int top, int right, int bottom,
@@ -219,8 +243,7 @@ public class MainActivity extends Activity {
                 if (barHeight > 0) {
                     int pad = barHeight + UiUtils.dpToPx(MainActivity.this, 24);
                     metroView.setPadding(0, 0, 0, pad);
-                    threadView.setPadding(0, 0, 0, pad);
-                    drawerView.setPadding(0, 0, 0, pad);
+                    homePageView.applyBottomInset(pad);
                     azDrawerOverlay.setPadding(0, 0, 0, pad);
                     conversationsView.setPadding(0, 0, 0, pad);
                 }
@@ -810,6 +833,13 @@ public class MainActivity extends Activity {
                     searchOverlay.setVisibility(View.VISIBLE);
                 }
             }
+
+            @Override
+            public void onSwipeUpFromBar() {
+                if (currentPage == 1 && azDrawerOverlay != null) {
+                    azDrawerOverlay.setVisibility(View.VISIBLE);
+                }
+            }
         });
 
         TaktoNotificationService.setOnNotificationsChangedListener(new TaktoNotificationService.OnNotificationsChangedListener() {
@@ -1396,7 +1426,6 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (azDrawerOverlay != null) azDrawerOverlay.setVisibility(View.GONE);
-        if (threadView != null) threadView.setVisibility(View.GONE);
         if (searchOverlay != null) searchOverlay.setVisibility(View.GONE);
         if (pillMenu != null) pillMenu.dismiss();
         if (appSheetView != null) appSheetView.setVisibility(View.GONE);
@@ -1621,10 +1650,6 @@ public class MainActivity extends Activity {
         }
         if (azDrawerOverlay != null && azDrawerOverlay.getVisibility() == View.VISIBLE) {
             azDrawerOverlay.setVisibility(View.GONE);
-            return;
-        }
-        if (threadView != null && threadView.getVisibility() == View.VISIBLE) {
-            threadView.setVisibility(View.GONE);
             return;
         }
         if (bottomBar != null && bottomBar.hasInput()) {

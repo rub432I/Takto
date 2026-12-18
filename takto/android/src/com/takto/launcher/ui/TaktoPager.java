@@ -36,6 +36,8 @@ public class TaktoPager extends ViewGroup {
 
     private float downX;
     private float downY;
+    private float swipeStartX;
+    private float swipeStartY;
     private float lastX;
     private boolean isBeingDragged = false;
     private int currentPage = 1;
@@ -72,6 +74,25 @@ public class TaktoPager extends ViewGroup {
 
     public void setOnSwipeUpListener(OnSwipeUpListener listener) {
         this.swipeUpListener = listener;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            swipeStartX = ev.getX();
+            swipeStartY = ev.getY();
+        } else if (action == MotionEvent.ACTION_UP && !isBeingDragged) {
+            float dy = swipeStartY - ev.getY();
+            float dx = Math.abs(ev.getX() - swipeStartX);
+            if (swipeUpListener != null && currentPage == 1
+                    && dy > UiUtils.dpToPx(getContext(), 75)
+                    && dy > dx * 1.4f) {
+                swipeUpListener.onSwipeUp();
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     public int getCurrentPage() {
