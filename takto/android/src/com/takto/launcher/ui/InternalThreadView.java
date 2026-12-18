@@ -1,8 +1,10 @@
 package com.takto.launcher.ui;
 
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.widget.DatePicker;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -55,7 +57,6 @@ public class InternalThreadView extends ScrollView {
     private List<TaktoDbHelper.Entry> cachedEntries = new ArrayList<>();
 
     private TextView dateLabel;
-    private TextView nextDayBtn;
     private LinearLayout recentTagsRow;
     private TextView chipAll;
     private TextView chipNotes;
@@ -87,53 +88,8 @@ public class InternalThreadView extends ScrollView {
 
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 36), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 96));
+        root.setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 16));
         UiUtils.enableSmoothLayout(root);
-
-        // Header & Multi-Day Date Navigator
-        LinearLayout headerRow = new LinearLayout(ctx);
-        headerRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 12));
-
-        View spacer = new View(ctx);
-        headerRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1.0f));
-
-        TextView prevBtn = createNavButton("<");
-        prevBtn.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                setSelectedDate(selectedDate.minusDays(1));
-            }
-        });
-
-        dateLabel = new TextView(ctx);
-        dateLabel.setTextSize(10);
-        dateLabel.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        dateLabel.setTextColor(Color.WHITE);
-        dateLabel.setPadding(UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4));
-        dateLabel.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                setSelectedDate(LocalDate.now());
-            }
-        });
-
-        nextDayBtn = createNavButton(">");
-        nextDayBtn.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (selectedDate.isBefore(LocalDate.now())) {
-                    setSelectedDate(selectedDate.plusDays(1));
-                }
-            }
-        });
-
-        headerRow.addView(prevBtn);
-        headerRow.addView(dateLabel);
-        headerRow.addView(nextDayBtn);
-        root.addView(headerRow);
-        updateDateLabel();
 
         // Recent #tags row (Ratio "Recent" equivalent)
         recentTagsRow = new LinearLayout(ctx);
@@ -142,9 +98,10 @@ public class InternalThreadView extends ScrollView {
         recentTagsRow.setVisibility(View.GONE);
         root.addView(recentTagsRow);
 
-        // Filter Chips Row
+        // Filter Chips + Compact Theme-Matched Date Chip Row
         LinearLayout chipsRow = new LinearLayout(ctx);
         chipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipsRow.setGravity(Gravity.CENTER_VERTICAL);
         chipsRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 12));
 
         chipAll = createFilterChip("ALL", "ALL");
@@ -156,6 +113,32 @@ public class InternalThreadView extends ScrollView {
         chipsRow.addView(chipNotes);
         chipsRow.addView(chipTasks);
         chipsRow.addView(chipExpenses);
+
+        View spacer = new View(ctx);
+        chipsRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1.0f));
+
+        dateLabel = new TextView(ctx);
+        dateLabel.setTextSize(Theme.TEXT_XS);
+        dateLabel.setTypeface(TaktoFont.bold(ctx));
+        dateLabel.setBackground(Theme.pill(ctx, false));
+        dateLabel.setPadding(UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 6));
+        dateLabel.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showDatePicker();
+            }
+        });
+        dateLabel.setOnLongClickListener(new OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                setSelectedDate(LocalDate.now());
+                return true;
+            }
+        });
+        UiUtils.attachPressAnimation(dateLabel);
+        chipsRow.addView(dateLabel);
+        updateDateLabel();
+
         root.addView(chipsRow);
 
         // Stream container
@@ -207,17 +190,21 @@ public class InternalThreadView extends ScrollView {
         chipExpenses.setTextColor("EXPENSES".equals(currentFilter) ? Theme.BLACK : Theme.MUTED);
     }
 
-    private TextView createNavButton(String text) {
-        Context ctx = getContext();
-        TextView tv = new TextView(ctx);
-        tv.setText(text);
-        tv.setTextSize(11);
-        tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        tv.setTextColor(Color.parseColor("#FFC86B"));
-        tv.setBackground(createCardDrawable("#0E1218", "#1E2630"));
-        tv.setPadding(UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4));
-        UiUtils.attachPressAnimation(tv);
-        return tv;
+    private void showDatePicker() {
+        DatePickerDialog dlg = new DatePickerDialog(
+                getContext(),
+                AlertDialog.THEME_DEVICE_DEFAULT_DARK,
+                new DatePickerDialog.OnDateSetListener() {
+                    @Override
+                    public void onDateSet(DatePicker view, int year, int month, int dayOfMonth) {
+                        setSelectedDate(LocalDate.of(year, month + 1, dayOfMonth));
+                    }
+                },
+                selectedDate.getYear(),
+                selectedDate.getMonthValue() - 1,
+                selectedDate.getDayOfMonth());
+        dlg.getDatePicker().setMaxDate(System.currentTimeMillis());
+        dlg.show();
     }
 
     private void setSelectedDate(LocalDate date) {
@@ -236,12 +223,10 @@ public class InternalThreadView extends ScrollView {
         LocalDate today = LocalDate.now();
         if (selectedDate.equals(today)) {
             dateLabel.setText("TODAY");
-            dateLabel.setTextColor(Color.parseColor("#FFC86B"));
-            nextDayBtn.setTextColor(Color.parseColor("#333B48"));
+            dateLabel.setTextColor(Theme.MUTED);
         } else {
             dateLabel.setText(selectedDate.format(HEADER_DATE_FMT));
-            dateLabel.setTextColor(Color.WHITE);
-            nextDayBtn.setTextColor(Color.parseColor("#FFC86B"));
+            dateLabel.setTextColor(Theme.ACCENT);
         }
     }
 
