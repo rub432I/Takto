@@ -495,6 +495,17 @@ public class BottomBarView extends LinearLayout {
         return searchInput != null && searchInput.getText().length() > 0;
     }
 
+    public String getInputText() {
+        return searchInput != null ? searchInput.getText().toString() : "";
+    }
+
+    public void setInputText(String text) {
+        if (searchInput == null) return;
+        String safe = text != null ? text : "";
+        searchInput.setText(safe);
+        searchInput.setSelection(safe.length());
+    }
+
     public void clearInput() {
         searchInput.setText("");
         currentMathResult = null;

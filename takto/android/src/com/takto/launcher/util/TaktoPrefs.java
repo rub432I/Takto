@@ -58,6 +58,7 @@ public class TaktoPrefs {
     private static final String KEY_SURFACE_THEME = "theme_surface";
     private static final String KEY_WALLPAPER_BG = "theme_wallpaper_bg";
     private static final String KEY_WIDGET_IDS = "metro_widget_ids";
+    private static final String KEY_RECENT_SEARCHES = "recent_search_queries";
     private static final String KEY_AZ_DRAWER = "az_drawer_mode";
     private static final String KEY_REDUCE_MOTION = "reduce_motion";
     private static final String KEY_LOCKED_PKGS = "locked_packages";
@@ -820,5 +821,41 @@ public class TaktoPrefs {
                 sp.getStringSet(key, new java.util.HashSet<String>()));
         if (present) set.add(value); else set.remove(value);
         sp.edit().putStringSet(key, set).apply();
+    }
+
+    public static List<String> getRecentSearchQueries(Context context) {
+        List<String> out = new ArrayList<>();
+        String raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_RECENT_SEARCHES, "[]");
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length() && i < 20; i++) {
+                String s = arr.optString(i, "").trim();
+                if (!s.isEmpty()) out.add(s);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    public static void addRecentSearchQuery(Context context, String query) {
+        if (query == null) return;
+        String trimmed = query.trim();
+        if (trimmed.length() < 2) return;
+        List<String> existing = getRecentSearchQueries(context);
+        JSONArray arr = new JSONArray();
+        arr.put(trimmed);
+        for (String item : existing) {
+            if (!item.equalsIgnoreCase(trimmed) && arr.length() < 20) {
+                arr.put(item);
+            }
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_RECENT_SEARCHES, arr.toString()).apply();
+    }
+
+    public static void clearRecentSearchQueries(Context context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().remove(KEY_RECENT_SEARCHES).apply();
     }
 }

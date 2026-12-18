@@ -724,6 +724,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onSelectQuery(String query) {
+                if (bottomBar != null) bottomBar.setInputText(query);
                 searchOverlay.updateQuery(query, dbHelper, drawerView.getMatchingApps(query));
             }
 
@@ -798,27 +799,25 @@ public class MainActivity extends Activity {
                         && drawerView.getMatchingAppsCount() == 1) {
                     AppDrawerView.AppEntry match = drawerView.getTopMatch();
                     if (match != null) {
-                        Intent intent = getPackageManager().getLaunchIntentForPackage(match.packageName);
-                        if (intent != null) {
-                            startActivity(intent);
-                            bottomBar.clearInput();
-                            drawerView.filter("");
-                        }
+                        TaktoPrefs.addRecentSearchQuery(MainActivity.this, query.trim());
+                        launchPackageGated(match.packageName, match.label, null);
+                        bottomBar.clearInput();
+                        drawerView.filter("");
                     }
                 }
             }
 
             @Override
             public void onLaunchTopMatch() {
+                String q = bottomBar != null ? bottomBar.getInputText().trim() : "";
                 AppDrawerView.AppEntry top = drawerView.getTopMatch();
                 if (top != null) {
-                    Intent intent = getPackageManager().getLaunchIntentForPackage(top.packageName);
-                    if (intent != null) {
-                        startActivity(intent);
-                        bottomBar.clearInput();
-                    }
-                } else if (currentPage != 2) {
-                    smoothScrollToPage(2);
+                    if (!q.isEmpty()) TaktoPrefs.addRecentSearchQuery(MainActivity.this, q);
+                    launchPackageGated(top.packageName, top.label, null);
+                    if (bottomBar != null) bottomBar.clearInput();
+                    drawerView.filter("");
+                } else if (!q.isEmpty() && searchOverlay != null) {
+                    searchOverlay.launchCurrentWebSearch();
                 }
             }
 
@@ -844,7 +843,8 @@ public class MainActivity extends Activity {
             public void onSearchFocusChanged(boolean hasFocus) {
                 if (searchOverlay == null) return;
                 if (hasFocus && currentPage == 1) {
-                    searchOverlay.updateQuery("", dbHelper, drawerView.getMatchingApps(""));
+                    String q = bottomBar != null ? bottomBar.getInputText() : "";
+                    searchOverlay.updateQuery(q, dbHelper, drawerView.getMatchingApps(q));
                     searchOverlay.setVisibility(View.VISIBLE);
                 }
             }

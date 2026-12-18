@@ -2,6 +2,8 @@ package com.takto.launcher.ui;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -16,8 +18,10 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.util.AppExecutors;
+import com.takto.launcher.util.MathEvaluator;
 import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
@@ -40,10 +44,14 @@ public class SearchOverlayView extends ScrollView {
     private LinearLayout container;
     private LinearLayout appsContainer;
     private LinearLayout contactsRow;
+    private LinearLayout recentSection;
+    private LinearLayout recentRow;
     private LinearLayout entriesContainer;
+    private TextView mathCard;
     private TextView webSearchCard;
     private OnSearchActionListener listener;
     private String currentQuery = "";
+    private String currentMathValue = null;
 
     public SearchOverlayView(Context context) {
         super(context);
@@ -56,7 +64,7 @@ public class SearchOverlayView extends ScrollView {
 
     private void init() {
         Context ctx = getContext();
-        setBackgroundColor(Theme.BLACK);
+        setBackgroundColor(Theme.SOLID_BG);
         setClickable(true);
         setVerticalScrollBarEnabled(false);
         setVisibility(GONE);
@@ -108,6 +116,66 @@ public class SearchOverlayView extends ScrollView {
         });
         container.addView(webSearchCard, wLp);
 
+        mathCard = new TextView(ctx);
+        mathCard.setTextSize(Theme.TEXT_MD);
+        mathCard.setTypeface(TaktoFont.bold(ctx));
+        mathCard.setTextColor(Theme.BLACK);
+        mathCard.setBackground(UiUtils.flatCard(ctx, Theme.ACCENT, Theme.RADIUS_TILE));
+        mathCard.setPadding(cp, cp, cp, cp);
+        mathCard.setVisibility(GONE);
+        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 12));
+        mathCard.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (currentMathValue != null) {
+                    ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("Takto Math", currentMathValue));
+                        Toast.makeText(getContext(), "Copied: " + currentMathValue, Toast.LENGTH_SHORT).show();
+                    }
+                }
+            }
+        });
+        container.addView(mathCard, mLp);
+
+        recentSection = new LinearLayout(ctx);
+        recentSection.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout recentHeader = new LinearLayout(ctx);
+        recentHeader.setOrientation(LinearLayout.HORIZONTAL);
+        recentHeader.setGravity(Gravity.CENTER_VERTICAL);
+        TextView rTitle = new TextView(ctx);
+        rTitle.setText("RECENT");
+        rTitle.setTextSize(Theme.TEXT_XS);
+        rTitle.setTypeface(TaktoFont.bold(ctx));
+        rTitle.setTextColor(Theme.MUTED);
+        recentHeader.addView(rTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        TextView rClear = new TextView(ctx);
+        rClear.setText("CLEAR");
+        rClear.setTextSize(Theme.TEXT_XS);
+        rClear.setTypeface(TaktoFont.bold(ctx));
+        rClear.setTextColor(Theme.ACCENT);
+        rClear.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                TaktoPrefs.clearRecentSearchQueries(getContext());
+                renderRecentQueries();
+            }
+        });
+        recentHeader.addView(rClear);
+        recentHeader.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 6));
+        recentSection.addView(recentHeader);
+
+        HorizontalScrollView rScroll = new HorizontalScrollView(ctx);
+        rScroll.setHorizontalScrollBarEnabled(false);
+        recentRow = new LinearLayout(ctx);
+        recentRow.setOrientation(LinearLayout.HORIZONTAL);
+        rScroll.addView(recentRow);
+        recentSection.addView(rScroll);
+        recentSection.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 12));
+        container.addView(recentSection);
+
         TextView aTitle = new TextView(ctx);
         aTitle.setText("APPS");
         aTitle.setTextSize(Theme.TEXT_XS);
@@ -157,12 +225,22 @@ public class SearchOverlayView extends ScrollView {
     public void updateQuery(final String query, final TaktoDbHelper db, List<AppDrawerView.AppEntry> matchingApps) {
         currentQuery = query != null ? query.trim() : "";
         Context ctx = getContext();
+        setBackgroundColor(Theme.SOLID_BG);
         String engine = TaktoPrefs.getSearchEngine(ctx);
         String host = engine.contains("duckduckgo") ? "DuckDuckGo" : (engine.contains("google") ? "Google" : "Web");
         webSearchCard.setText(currentQuery.isEmpty()
                 ? ("Default Search Engine: " + host)
                 : ("Search " + host + " for \"" + currentQuery + "\" →"));
 
+        currentMathValue = MathEvaluator.isPotentialMath(currentQuery) ? MathEvaluator.evaluate(currentQuery) : null;
+        if (currentMathValue != null) {
+            mathCard.setText("= " + currentMathValue + "  (tap to copy)");
+            mathCard.setVisibility(VISIBLE);
+        } else {
+            mathCard.setVisibility(GONE);
+        }
+
+        renderRecentQueries();
         renderApps(matchingApps);
         loadStarredContactsAsync();
         if (db != null) {
@@ -180,6 +258,42 @@ public class SearchOverlayView extends ScrollView {
                     });
                 }
             });
+        }
+    }
+
+    private void renderRecentQueries() {
+        Context ctx = getContext();
+        recentRow.removeAllViews();
+        if (!currentQuery.isEmpty()) {
+            recentSection.setVisibility(GONE);
+            return;
+        }
+        List<String> recents = TaktoPrefs.getRecentSearchQueries(ctx);
+        if (recents.isEmpty()) {
+            recentSection.setVisibility(GONE);
+            return;
+        }
+        recentSection.setVisibility(VISIBLE);
+        for (final String q : recents) {
+            TextView pill = new TextView(ctx);
+            pill.setText(q);
+            pill.setTextSize(Theme.TEXT_XS);
+            pill.setTypeface(TaktoFont.medium(ctx));
+            pill.setTextColor(Theme.WHITE);
+            pill.setBackground(Theme.pill(ctx, false));
+            pill.setPadding(UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 7), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 7));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, UiUtils.dpToPx(ctx, 6), 0);
+            pill.setLayoutParams(lp);
+            pill.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (listener != null) listener.onSelectQuery(q);
+                }
+            });
+            UiUtils.attachPressAnimation(pill);
+            recentRow.addView(pill);
         }
     }
 
@@ -212,6 +326,9 @@ public class SearchOverlayView extends ScrollView {
             pill.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    if (!currentQuery.isEmpty()) {
+                        TaktoPrefs.addRecentSearchQuery(getContext(), currentQuery);
+                    }
                     if (listener != null) listener.onOpenApp(app.packageName);
                 }
             });
@@ -316,8 +433,13 @@ public class SearchOverlayView extends ScrollView {
         });
     }
 
+    public void launchCurrentWebSearch() {
+        launchWebSearch(currentQuery);
+    }
+
     private void launchWebSearch(String query) {
         if (query == null || query.isEmpty()) return;
+        TaktoPrefs.addRecentSearchQuery(getContext(), query);
         try {
             String url = TaktoPrefs.getSearchEngine(getContext()) + URLEncoder.encode(query, "UTF-8");
             getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
