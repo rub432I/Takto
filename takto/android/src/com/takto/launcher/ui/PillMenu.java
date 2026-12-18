@@ -31,7 +31,16 @@ public class PillMenu extends FrameLayout {
         }
     }
 
+    public interface OnDismissListener {
+        void onDismiss();
+    }
+
     private final LinearLayout pillColumn;
+    private OnDismissListener dismissListener;
+
+    public void setOnDismissListener(OnDismissListener listener) {
+        this.dismissListener = listener;
+    }
 
     public PillMenu(Context context) {
         super(context);
@@ -80,13 +89,14 @@ public class PillMenu extends FrameLayout {
             pill.setPadding(px, py, px, py);
             pill.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    UiUtils.dpToPx(ctx, 176), ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 6));
+            pill.setMinWidth(UiUtils.dpToPx(ctx, 148));
             pill.setLayoutParams(lp);
             pill.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    dismiss();
+                    setVisibility(GONE);
                     if (item.action != null) item.action.run();
                 }
             });
@@ -99,6 +109,8 @@ public class PillMenu extends FrameLayout {
     }
 
     public void dismiss() {
+        if (getVisibility() == GONE) return;
         setVisibility(GONE);
+        if (dismissListener != null) dismissListener.onDismiss();
     }
 }

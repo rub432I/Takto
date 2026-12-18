@@ -6,10 +6,15 @@ import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -116,6 +121,7 @@ public class MetroDashboardView extends ScrollView {
     private LinearLayout quickLaunchContainer;
     private TextView notifTitleView;
     private LinearLayout notifContainer;
+    private LinearLayout mediaContainer;
     private TextView taskSectionTitleView;
     private LinearLayout taskContainer;
     private TextView timerTitleView;
@@ -330,7 +336,131 @@ public class MetroDashboardView extends ScrollView {
         });
     }
 
+    public void refreshMediaControls() {
+        if (mediaContainer == null) return;
+        final Context ctx = getContext();
+        mediaContainer.removeAllViews();
+        if (!TaktoNotificationService.isNotificationAccessEnabled(ctx)) {
+            mediaContainer.setVisibility(View.GONE);
+            return;
+        }
+        MediaController active = null;
+        try {
+            MediaSessionManager msm = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            if (msm != null) {
+                List<MediaController> controllers = msm.getActiveSessions(
+                        new ComponentName(ctx, TaktoNotificationService.class));
+                if (controllers != null) {
+                    for (MediaController mc : controllers) {
+                        PlaybackState ps = mc.getPlaybackState();
+                        if (ps != null && (ps.getState() == PlaybackState.STATE_PLAYING
+                                || ps.getState() == PlaybackState.STATE_PAUSED
+                                || ps.getState() == PlaybackState.STATE_BUFFERING)) {
+                            active = mc;
+                            break;
+                        }
+                    }
+                    if (active == null && !controllers.isEmpty()) {
+                        active = controllers.get(0);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        if (active == null) {
+            mediaContainer.setVisibility(View.GONE);
+            return;
+        }
+        final MediaController controller = active;
+        MediaMetadata meta = controller.getMetadata();
+        String title = meta != null ? meta.getString(MediaMetadata.METADATA_KEY_TITLE) : null;
+        String artist = meta != null ? meta.getString(MediaMetadata.METADATA_KEY_ARTIST) : null;
+        if (title == null || title.trim().isEmpty()) {
+            title = "Media Active";
+        }
+        PlaybackState ps = controller.getPlaybackState();
+        final boolean isPlaying = ps != null && ps.getState() == PlaybackState.STATE_PLAYING;
+
+        mediaContainer.setVisibility(View.VISIBLE);
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout textCol = new LinearLayout(ctx);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        TextView trackView = new TextView(ctx);
+        trackView.setText(title);
+        trackView.setTextSize(Theme.TEXT_SM);
+        trackView.setTypeface(TaktoFont.bold(ctx));
+        trackView.setTextColor(Theme.WHITE);
+        trackView.setMaxLines(1);
+        trackView.setEllipsize(TextUtils.TruncateAt.END);
+        textCol.addView(trackView);
+
+        TextView subView = new TextView(ctx);
+        subView.setText((artist != null && !artist.trim().isEmpty()) ? artist : controller.getPackageName());
+        subView.setTextSize(Theme.TEXT_XS);
+        subView.setTypeface(TaktoFont.regular(ctx));
+        subView.setTextColor(Theme.ACCENT);
+        subView.setMaxLines(1);
+        subView.setEllipsize(TextUtils.TruncateAt.END);
+        textCol.addView(subView);
+
+        textCol.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(controller.getPackageName());
+                    if (launch != null) ctx.startActivity(launch);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        row.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        String[] labels = new String[]{"←", isPlaying ? "⏸" : "▶", "→"};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView btn = new TextView(ctx);
+            btn.setText(labels[i]);
+            btn.setTextSize(Theme.TEXT_MD);
+            btn.setTypeface(TaktoFont.bold(ctx));
+            btn.setTextColor(i == 1 ? Theme.BLACK : Theme.WHITE);
+            btn.setBackground(UiUtils.flatCard(ctx, i == 1 ? Theme.ACCENT : Theme.BLACK, Theme.RADIUS_TILE));
+            btn.setGravity(Gravity.CENTER);
+            int bw = UiUtils.dpToPx(ctx, 36);
+            int bh = UiUtils.dpToPx(ctx, 34);
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(bw, bh);
+            if (i > 0) bLp.leftMargin = UiUtils.dpToPx(ctx, 6);
+            btn.setLayoutParams(bLp);
+            btn.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    try {
+                        MediaController.TransportControls tc = controller.getTransportControls();
+                        if (idx == 0) tc.skipToPrevious();
+                        else if (idx == 1) {
+                            if (isPlaying) tc.pause();
+                            else tc.play();
+                        } else tc.skipToNext();
+                        postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                refreshMediaControls();
+                            }
+                        }, 200);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+            UiUtils.attachPressAnimation(btn);
+            row.addView(btn);
+        }
+        mediaContainer.addView(row);
+    }
+
     public void refreshNotifications() {
+        refreshMediaControls();
         if (notifContainer == null) return;
         final Context ctx = getContext();
         notifContainer.removeAllViews();
@@ -776,6 +906,18 @@ public class MetroDashboardView extends ScrollView {
         wellbeingContainer.setPadding(wp, wp, wp, wp);
         contentLayout.addView(wellbeingContainer);
         refreshWellbeing();
+
+        // 2b3. Inline Media Controls Card (shown when active MediaSession is playing/paused)
+        mediaContainer = new LinearLayout(ctx);
+        mediaContainer.setOrientation(LinearLayout.VERTICAL);
+        mediaContainer.setBackground(Theme.card(ctx));
+        int mp = UiUtils.dpToPx(ctx, 14);
+        mediaContainer.setPadding(mp, UiUtils.dpToPx(ctx, 12), mp, UiUtils.dpToPx(ctx, 12));
+        LinearLayout.LayoutParams mediaLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mediaLp.topMargin = UiUtils.dpToPx(ctx, 12);
+        mediaContainer.setVisibility(View.GONE);
+        contentLayout.addView(mediaContainer, mediaLp);
 
         // 2c. Compact Notifications Hub
         notifTitleView = new TextView(ctx);

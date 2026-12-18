@@ -198,6 +198,12 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         pillMenu = new PillMenu(this);
+        pillMenu.setOnDismissListener(new PillMenu.OnDismissListener() {
+            @Override
+            public void onDismiss() {
+                setWindowBlur(false);
+            }
+        });
         rootLayout.addView(pillMenu, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -1594,16 +1600,7 @@ public class MainActivity extends Activity {
         items.add(new PillMenu.ActionItem("App dashboard", false, new Runnable() {
             @Override
             public void run() {
-                items.add(new PillMenu.ActionItem("Uninstall", false, new Runnable() {
-            @Override
-            public void run() {
-                setWindowBlur(false);
-                Intent i = new Intent(Intent.ACTION_DELETE);
-                i.setData(Uri.parse("package:" + app.packageName));
-                startActivity(i);
-            }
-        }));
-        setWindowBlur(true);
+                setWindowBlur(true);
                 appSheetView.showForApp(app.packageName, app.label);
             }
         }));
