@@ -16,6 +16,7 @@ public final class Theme {
     // Core OLED Monochrome + Dynamic Accent & Surface
     public static final int BLACK = Color.BLACK;
     public static final int SCRIM = Color.argb(230, 0, 0, 0);
+    public static int SOLID_BG = Color.BLACK;
     public static int BG = Color.BLACK;
     public static int CARD = Color.parseColor("#1C1C1E");
     public static int PILL = Color.parseColor("#242426");
@@ -30,7 +31,8 @@ public final class Theme {
         ACCENT = TaktoPrefs.getAccentColor(ctx);
         int surfaceIdx = TaktoPrefs.getSurfaceThemeIndex(ctx);
         boolean wp = TaktoPrefs.isWallpaperBgEnabled(ctx);
-        BG = wp ? Color.parseColor("#99000000") : TaktoPrefs.SURFACE_BGS[surfaceIdx];
+        SOLID_BG = TaktoPrefs.SURFACE_BGS[surfaceIdx];
+        BG = wp ? Color.parseColor("#99000000") : SOLID_BG;
         int baseCard = TaktoPrefs.SURFACE_CARDS[surfaceIdx];
         CARD = wp ? Color.argb(215, Color.red(baseCard), Color.green(baseCard), Color.blue(baseCard)) : baseCard;
         PILL = wp ? Color.parseColor("#CC242426") : Color.parseColor("#242426");

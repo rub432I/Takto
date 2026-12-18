@@ -184,16 +184,17 @@ public class AppDrawerView extends FrameLayout {
             Context ctx = getContext();
             rootContainer.setPadding(
                     UiUtils.dpToPx(ctx, 16),
-                    UiUtils.dpToPx(ctx, fixedAz ? 36 : 6),
+                    UiUtils.dpToPx(ctx, fixedAz ? 16 : 6),
                     UiUtils.dpToPx(ctx, 22),
-                    UiUtils.dpToPx(ctx, fixedAz ? 110 : 6));
+                    UiUtils.dpToPx(ctx, 16));
         }
+        setBackgroundColor(fixedAz ? Theme.SOLID_BG : Theme.BG);
         renderCategories();
     }
 
     private void init() {
         final Context ctx = getContext();
-        setBackgroundColor(Theme.BG == android.graphics.Color.TRANSPARENT ? Theme.BLACK : Theme.BG);
+        setBackgroundColor(fixedAzMode ? Theme.SOLID_BG : Theme.BG);
         setClickable(true);
         setFocusable(true);
 
@@ -204,9 +205,9 @@ public class AppDrawerView extends FrameLayout {
         rootContainer.setOrientation(LinearLayout.VERTICAL);
         rootContainer.setPadding(
                 UiUtils.dpToPx(ctx, 16),
-                UiUtils.dpToPx(ctx, 36),
+                UiUtils.dpToPx(ctx, 16),
                 UiUtils.dpToPx(ctx, 22),
-                UiUtils.dpToPx(ctx, 110));
+                UiUtils.dpToPx(ctx, 16));
         UiUtils.enableSmoothLayout(rootContainer);
 
         headerBar = new LinearLayout(ctx);
@@ -323,7 +324,7 @@ public class AppDrawerView extends FrameLayout {
         alphaScroll.setVerticalScrollBarEnabled(false);
         alphaScroll.setClipToPadding(false);
         alphaScroll.setClickable(true);
-        alphaScroll.setBackgroundColor(Theme.BG == android.graphics.Color.TRANSPARENT ? Theme.BLACK : Theme.BG);
+        alphaScroll.setBackgroundColor(Theme.SOLID_BG);
         alphaScroll.setPadding(UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 48), UiUtils.dpToPx(ctx, 24), UiUtils.dpToPx(ctx, 180));
         alphaScroll.setVisibility(View.GONE);
 
@@ -935,7 +936,8 @@ public class AppDrawerView extends FrameLayout {
         tile.addView(accentBar, barLp);
 
         final ImageView iconView = new ImageView(ctx);
-        int iconSize = UiUtils.dpToPx(ctx, 28);
+        int iconSize = UiUtils.dpToPx(ctx, fixedAzMode ? 24 : 28);
+        iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
         iconLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 6));
         tile.addView(iconView, iconLp);
@@ -967,7 +969,7 @@ public class AppDrawerView extends FrameLayout {
 
         TextView label = new TextView(ctx);
         label.setText((isLocked ? "🔒 " : "") + app.label);
-        label.setTextSize(Theme.TEXT_XS);
+        label.setTextSize(fixedAzMode ? 11f : Theme.TEXT_XS);
         label.setTypeface(TaktoFont.medium(ctx));
         label.setTextColor(isTopApp ? Theme.BLACK : Theme.WHITE);
         label.setGravity(Gravity.CENTER);

@@ -313,7 +313,7 @@ public class MetroDashboardView extends ScrollView {
                             View bar = new View(ctx);
                             bar.setBackgroundColor(Theme.ACCENT);
                             int wPx = (int) Math.max(UiUtils.dpToPx(ctx, 16),
-                                    UiUtils.dpToPx(ctx, 240) * (e.getValue() / (float) topMins));
+                                    UiUtils.dpToPx(ctx, 180) * (e.getValue() / (float) topMins));
                             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(wPx, UiUtils.dpToPx(ctx, 3));
                             bLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 6));
                             wellbeingContainer.addView(bar, bLp);
@@ -608,7 +608,7 @@ public class MetroDashboardView extends ScrollView {
 
         LinearLayout contentLayout = new LinearLayout(ctx);
         contentLayout.setOrientation(LinearLayout.VERTICAL);
-        contentLayout.setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 36), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 96));
+        contentLayout.setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 16));
         UiUtils.enableSmoothLayout(contentLayout);
 
         // 1. Hero Card (Weather & AQI on left, 12h/24h Clock on right; DTG on its own line)

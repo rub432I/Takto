@@ -102,7 +102,9 @@ public class MainActivity extends Activity {
     private TextView defaultHomeBanner;
     private TextView storageWarningBanner;
 
-    private int currentPage = 1; // Default: Center Thread
+    private int lastTopInset = 0;
+    private int lastBottomBarPad = 0;
+    private int currentPage = 1; // Default: Home
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -223,9 +225,10 @@ public class MainActivity extends Activity {
                     topInset = insets.getSystemWindowInsetTop();
                     navInset = insets.getSystemWindowInsetBottom();
                 }
+                lastTopInset = topInset;
                 contentVertical.setPadding(0, topInset, 0, 0);
-                azDrawerOverlay.setPadding(0, topInset, 0, 0);
-                searchOverlay.setPadding(0, topInset, 0, 0);
+                azDrawerOverlay.setPadding(0, topInset, 0, lastBottomBarPad);
+                searchOverlay.setPadding(0, topInset, 0, lastBottomBarPad);
                 appSheetView.setPadding(0, topInset, 0, navInset);
                 pillMenu.setPadding(0, topInset, 0, navInset);
                 bottomBar.setPadding(UiUtils.dpToPx(MainActivity.this, 16),
@@ -241,11 +244,12 @@ public class MainActivity extends Activity {
                                        int oldLeft, int oldTop, int oldRight, int oldBottom) {
                 int barHeight = bottom - top;
                 if (barHeight > 0) {
-                    int pad = barHeight + UiUtils.dpToPx(MainActivity.this, 24);
-                    metroView.setPadding(0, 0, 0, pad);
-                    homePageView.applyBottomInset(pad);
-                    azDrawerOverlay.setPadding(0, 0, 0, pad);
-                    conversationsView.setPadding(0, 0, 0, pad);
+                    lastBottomBarPad = barHeight + UiUtils.dpToPx(MainActivity.this, 16);
+                    metroView.setPadding(0, 0, 0, lastBottomBarPad);
+                    homePageView.applyBottomInset(lastBottomBarPad);
+                    azDrawerOverlay.setPadding(0, lastTopInset, 0, lastBottomBarPad);
+                    searchOverlay.setPadding(0, lastTopInset, 0, lastBottomBarPad);
+                    conversationsView.setPadding(0, 0, 0, lastBottomBarPad);
                 }
             }
         });
@@ -715,6 +719,7 @@ public class MainActivity extends Activity {
             @Override
             public void onClose() {
                 searchOverlay.setVisibility(View.GONE);
+                if (bottomBar != null) bottomBar.clearFocusAndKeyboard();
             }
         });
 
@@ -1665,6 +1670,7 @@ public class MainActivity extends Activity {
         }
         if (searchOverlay != null && searchOverlay.getVisibility() == View.VISIBLE) {
             searchOverlay.setVisibility(View.GONE);
+            if (bottomBar != null) bottomBar.clearFocusAndKeyboard();
             return;
         }
         if (azDrawerOverlay != null && azDrawerOverlay.getVisibility() == View.VISIBLE) {

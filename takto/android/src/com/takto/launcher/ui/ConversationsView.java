@@ -49,7 +49,7 @@ public class ConversationsView extends ScrollView {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = UiUtils.dpToPx(ctx, 16);
-        root.setPadding(p, UiUtils.dpToPx(ctx, 36), p, UiUtils.dpToPx(ctx, 110));
+        root.setPadding(p, UiUtils.dpToPx(ctx, 16), p, UiUtils.dpToPx(ctx, 16));
 
         LinearLayout header = new LinearLayout(ctx);
         header.setOrientation(LinearLayout.HORIZONTAL);

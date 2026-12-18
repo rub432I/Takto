@@ -51,6 +51,8 @@ public class TaktoPager extends ViewGroup {
         ViewConfiguration vc = ViewConfiguration.get(context);
         this.touchSlop = vc.getScaledTouchSlop();
         this.minFlingVelocity = vc.getScaledMinimumFlingVelocity() * 2;
+        setClipChildren(true);
+        setClipToPadding(true);
     }
 
     private void setChildrenHardwareLayer(boolean enabled) {

@@ -72,7 +72,7 @@ public class BottomBarView extends LinearLayout {
     private void init() {
         Context ctx = getContext();
         setOrientation(VERTICAL);
-        setBackgroundColor(Theme.BG == Color.TRANSPARENT ? Theme.BLACK : Theme.BG);
+        setBackgroundColor(Theme.SOLID_BG);
         setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14));
 
         // 0. Ratio 5-App Dock (pinned apps + unread dots)
@@ -396,6 +396,7 @@ public class BottomBarView extends LinearLayout {
             ImageView iv = new ImageView(ctx);
             int sz = UiUtils.dpToPx(ctx, 44);
             iv.setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             try {
                 Drawable icon = com.takto.launcher.util.IconPackManager.loadAppIcon(ctx, pa.packageName);
                 iv.setImageDrawable(icon);
@@ -471,6 +472,23 @@ public class BottomBarView extends LinearLayout {
             }
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    public void clearFocusAndKeyboard() {
+        if (searchInput != null) {
+            searchInput.clearFocus();
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(searchInput.getWindowToken(), 0);
+            }
+        }
+        if (prefixPillsRow != null && !hasInput()) {
+            prefixPillsRow.setVisibility(GONE);
+        }
+        if (dockRow != null && !TaktoPrefs.getPinnedApps(getContext()).isEmpty()) {
+            dockRow.setVisibility(VISIBLE);
+        }
     }
 
     public boolean hasInput() {
