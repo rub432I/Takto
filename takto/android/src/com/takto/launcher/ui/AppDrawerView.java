@@ -114,6 +114,9 @@ public class AppDrawerView extends FrameLayout {
     private final Map<String, View> azSectionHeaders = new LinkedHashMap<>();
     private final List<String> azSectionKeys = new ArrayList<>();
     private String lastScrubbedKey = "";
+    private float azDownX;
+    private float azDownY;
+    private boolean azStartedAtTop = false;
     private BroadcastReceiver packageReceiver;
 
     public AppDrawerView(Context context) {
@@ -147,6 +150,31 @@ public class AppDrawerView extends FrameLayout {
     @Override
     public boolean canScrollVertically(int direction) {
         return scrollView != null && scrollView.canScrollVertically(direction);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (fixedAzMode && drawerNavListener != null) {
+            View alphaScroll = findViewWithTag("alpha_scroll");
+            boolean pickerOpen = alphaScroll != null && alphaScroll.getVisibility() == View.VISIBLE;
+            if (!pickerOpen) {
+                int action = ev.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    azDownX = ev.getX();
+                    azDownY = ev.getY();
+                    azStartedAtTop = scrollView != null && !scrollView.canScrollVertically(-1);
+                } else if (action == MotionEvent.ACTION_UP && azStartedAtTop) {
+                    float dy = ev.getY() - azDownY;
+                    float dx = Math.abs(ev.getX() - azDownX);
+                    boolean stillAtTop = scrollView == null || !scrollView.canScrollVertically(-1);
+                    if (stillAtTop && dy > UiUtils.dpToPx(getContext(), 75) && dy > dx * 1.4f) {
+                        drawerNavListener.onCloseAzDrawer();
+                        return true;
+                    }
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     public void setOnAppPinChangeListener(OnAppPinChangeListener listener) {
