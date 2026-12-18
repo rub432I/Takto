@@ -31,6 +31,7 @@ public class ConversationsView extends ScrollView {
     private LinearLayout listContainer;
     private TextView pillAll;
     private TextView pillUnread;
+    private TextView pillIndividual;
     private TextView pillGroup;
     private String activeFilter = "all"; // all, unread, group
 
@@ -86,9 +87,11 @@ public class ConversationsView extends ScrollView {
 
         pillAll = createFilterPill(ctx, "All", "all");
         pillUnread = createFilterPill(ctx, "Unread", "unread");
+        pillIndividual = createFilterPill(ctx, "Individual", "individual");
         pillGroup = createFilterPill(ctx, "Groups", "group");
         pillsRow.addView(pillAll);
         pillsRow.addView(pillUnread);
+        pillsRow.addView(pillIndividual);
         pillsRow.addView(pillGroup);
         root.addView(pillsRow);
 
@@ -131,6 +134,7 @@ public class ConversationsView extends ScrollView {
         for (TaktoNotificationService.NotifItem item : all) {
             if (TaktoPrefs.isPackageLocked(ctx, item.packageName)) continue;
             if ("group".equals(activeFilter) && !item.isGroup) continue;
+            if ("individual".equals(activeFilter) && item.isGroup) continue;
             visible.add(item);
         }
 
@@ -229,6 +233,7 @@ public class ConversationsView extends ScrollView {
     private void stylePills() {
         stylePill(pillAll, "all".equals(activeFilter));
         stylePill(pillUnread, "unread".equals(activeFilter));
+        stylePill(pillIndividual, "individual".equals(activeFilter));
         stylePill(pillGroup, "group".equals(activeFilter));
     }
 

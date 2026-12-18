@@ -6,12 +6,9 @@ import android.content.DialogInterface;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -58,7 +55,6 @@ public class InternalThreadView extends ScrollView {
 
     private TextView dateLabel;
     private TextView nextDayBtn;
-    private EditText searchInput;
     private LinearLayout recentTagsRow;
     private TextView chipAll;
     private TextView chipNotes;
@@ -140,32 +136,6 @@ public class InternalThreadView extends ScrollView {
         headerRow.addView(nextDayBtn);
         root.addView(headerRow);
         updateDateLabel();
-
-        // Full-text Search Input
-        searchInput = new EditText(ctx);
-        searchInput.setHint("Search all entries...");
-        searchInput.setHintTextColor(Color.parseColor("#4B5565"));
-        searchInput.setTextColor(UiUtils.COLOR_WHITE);
-        searchInput.setTextSize(13);
-        searchInput.setTypeface(TaktoFont.regular(ctx));
-        searchInput.setSingleLine(true);
-        searchInput.setBackground(UiUtils.flatCard(ctx, UiUtils.COLOR_PILL, 18));
-        searchInput.setPadding(UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 9), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 9));
-        LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        searchLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 10));
-        searchInput.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override
-            public void afterTextChanged(Editable s) {
-                searchQuery = s.toString().trim();
-                if (lastDb != null) {
-                    refreshData(lastDb);
-                }
-            }
-        });
-        root.addView(searchInput, searchLp);
 
         // Recent #tags row (Ratio "Recent" equivalent)
         recentTagsRow = new LinearLayout(ctx);
@@ -338,8 +308,10 @@ public class InternalThreadView extends ScrollView {
             tv.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    searchInput.setText(tag);
-                    searchInput.setSelection(tag.length());
+                    searchQuery = tag.equals(searchQuery) ? "" : tag;
+                    if (lastDb != null) {
+                        refreshData(lastDb);
+                    }
                 }
             });
             recentTagsRow.addView(tv);

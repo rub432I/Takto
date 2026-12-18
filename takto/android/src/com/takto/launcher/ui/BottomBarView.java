@@ -37,6 +37,7 @@ public class BottomBarView extends LinearLayout {
         void onOpenSettings();
         void onRunTerminalCommand(String command);
         void onOpenHelp();
+        void onSearchFocusChanged(boolean hasFocus);
     }
 
     private LinearLayout dockRow;
@@ -209,6 +210,18 @@ public class BottomBarView extends LinearLayout {
                     return true;
                 }
                 return false;
+            }
+        });
+
+        searchInput.setOnFocusChangeListener(new OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (dockRow != null && !TaktoPrefs.getPinnedApps(getContext()).isEmpty()) {
+                    dockRow.setVisibility(hasFocus ? GONE : VISIBLE);
+                }
+                if (listener != null) {
+                    listener.onSearchFocusChanged(hasFocus);
+                }
             }
         });
 

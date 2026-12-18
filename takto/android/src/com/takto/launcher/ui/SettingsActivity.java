@@ -38,6 +38,7 @@ public class SettingsActivity extends Activity {
     public static final String ACTION_METRO_TILES = "metro_tiles";
     public static final String ACTION_REPLAY_ONBOARDING = "replay_onboarding";
     public static final String ACTION_SHOW_HELP = "show_help";
+    public static final String ACTION_CLEAR_CONVERSATIONS = "clear_conversations";
 
     private LinearLayout listContainer;
 
@@ -230,6 +231,12 @@ public class SettingsActivity extends Activity {
             @Override
             public void onClick(View v) {
                 finishWithAction(ACTION_RESTORE);
+            }
+        });
+        addRow("Clear Conversations History", "Purge cached messaging threads", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finishWithAction(ACTION_CLEAR_CONVERSATIONS);
             }
         });
         addRow("Notification Access", TaktoNotificationService.isNotificationAccessEnabled(this) ? "ON" : "OFF",

@@ -35,6 +35,7 @@ import com.takto.launcher.ui.AppDrawerView;
 import com.takto.launcher.ui.AppSheetView;
 import com.takto.launcher.ui.BottomBarView;
 import com.takto.launcher.ui.ConversationsView;
+import com.takto.launcher.ui.FingerprintLockView;
 import com.takto.launcher.ui.InternalThreadView;
 import com.takto.launcher.ui.MetroDashboardView;
 import com.takto.launcher.ui.OnboardingActivity;
@@ -92,6 +93,7 @@ public class MainActivity extends Activity {
     private SearchOverlayView searchOverlay;
     private AppSheetView appSheetView;
     private PillMenu pillMenu;
+    private FingerprintLockView fingerprintOverlay;
     private BottomBarView bottomBar;
     private TextView defaultHomeBanner;
     private TextView storageWarningBanner;
@@ -181,6 +183,12 @@ public class MainActivity extends Activity {
 
         pillMenu = new PillMenu(this);
         rootLayout.addView(pillMenu, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        fingerprintOverlay = new FingerprintLockView(this);
+        fingerprintOverlay.setBackgroundColor(Color.parseColor("#DD000000"));
+        fingerprintOverlay.setVisibility(View.GONE);
+        rootLayout.addView(fingerprintOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         metroView.setClipToPadding(false);
@@ -480,6 +488,20 @@ public class MainActivity extends Activity {
             startActivityForResult(new Intent(this, OnboardingActivity.class), REQUEST_CODE_ONBOARDING);
         } else if (SettingsActivity.ACTION_SHOW_HELP.equals(action)) {
             showSetupAndHelpDialog();
+        } else if (SettingsActivity.ACTION_CLEAR_CONVERSATIONS.equals(action)) {
+            AppExecutors.getInstance().diskIO().execute(new Runnable() {
+                @Override
+                public void run() {
+                    dbHelper.clearAllConversations();
+                    AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (conversationsView != null) conversationsView.refresh();
+                            Toast.makeText(MainActivity.this, "Cleared conversations history", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            });
         }
     }
 
@@ -614,6 +636,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onClose() {
+                setWindowBlur(false);
             }
         });
 
@@ -651,6 +674,9 @@ public class MainActivity extends Activity {
             @Override
             public void onFilterApps(String query) {
                 drawerView.filter(query);
+                if (searchOverlay != null && searchOverlay.getVisibility() == View.VISIBLE) {
+                    searchOverlay.updateQuery(query, dbHelper);
+                }
                 if (TaktoPrefs.isAutoLaunchSingleMatch(MainActivity.this)
                         && query != null && !query.trim().isEmpty()
                         && drawerView.getMatchingAppsCount() == 1) {
@@ -696,6 +722,15 @@ public class MainActivity extends Activity {
             @Override
             public void onOpenHelp() {
                 showSetupAndHelpDialog();
+            }
+
+            @Override
+            public void onSearchFocusChanged(boolean hasFocus) {
+                if (searchOverlay == null) return;
+                if (hasFocus && currentPage == 1) {
+                    searchOverlay.updateQuery("", dbHelper);
+                    searchOverlay.setVisibility(View.VISIBLE);
+                }
             }
         });
 
@@ -1289,12 +1324,32 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void setWindowBlur(boolean enabled) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                getWindow().setBackgroundBlurRadius(enabled ? 32 : 0);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     private void launchPackageGated(final String pkg, final String label, final String category) {
         if (BiometricGate.isLocked(this, pkg, category)) {
             BiometricGate.authenticate(this, pkg, "Unlock " + label, new BiometricGate.GateCallback() {
                 @Override
                 public void onUnlocked() {
-                    startAppPackage(pkg);
+                    if (fingerprintOverlay != null) {
+                        fingerprintOverlay.setVisibility(View.VISIBLE);
+                        fingerprintOverlay.playUnlock(new Runnable() {
+                            @Override
+                            public void run() {
+                                fingerprintOverlay.setVisibility(View.GONE);
+                                checkUsageGoalAndStart(pkg, label);
+                            }
+                        });
+                    } else {
+                        checkUsageGoalAndStart(pkg, label);
+                    }
                 }
 
                 @Override
@@ -1303,13 +1358,47 @@ public class MainActivity extends Activity {
                 }
             });
         } else {
-            startAppPackage(pkg);
+            checkUsageGoalAndStart(pkg, label);
         }
+    }
+
+    private void checkUsageGoalAndStart(final String pkg, final String label) {
+        final int goalMins = TaktoPrefs.getUsageGoalMinutes(this, pkg);
+        if (goalMins > 0) {
+            Long usedObj = AppDrawerView.queryTodayUsageMinutes(this).get(pkg);
+            long used = usedObj != null ? usedObj : 0L;
+            if (used >= goalMins) {
+                final AlertDialog dlg = new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                        .setTitle("Usage Goal Reached")
+                        .setMessage(label + " has reached your " + goalMins + " min/day limit (" + used + " min used today).")
+                        .setPositiveButton("Open anyway", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                startAppPackage(pkg);
+                            }
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+                final android.widget.Button okBtn = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
+                if (okBtn != null) {
+                    okBtn.setEnabled(false);
+                    okBtn.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (dlg.isShowing()) okBtn.setEnabled(true);
+                        }
+                    }, 2000L);
+                }
+                return;
+            }
+        }
+        startAppPackage(pkg);
     }
 
     private void startAppPackage(String pkg) {
         Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
         if (intent != null) {
+            String q = bottomBar != null && bottomBar.hasInput() ? "" : null;
             startActivity(intent);
             bottomBar.clearInput();
             drawerView.filter("");
@@ -1323,6 +1412,7 @@ public class MainActivity extends Activity {
         items.add(new PillMenu.ActionItem(isPinned ? "Undock" : "Dock", true, new Runnable() {
             @Override
             public void run() {
+                setWindowBlur(false);
                 TaktoPrefs.togglePinnedApp(MainActivity.this, app.label, app.packageName);
                 bottomBar.refreshDock();
                 drawerView.refreshFromPrefs();
@@ -1331,13 +1421,22 @@ public class MainActivity extends Activity {
         items.add(new PillMenu.ActionItem("App dashboard", false, new Runnable() {
             @Override
             public void run() {
+                setWindowBlur(true);
                 appSheetView.showForApp(app.packageName, app.label);
+            }
+        }));
+        items.add(new PillMenu.ActionItem("Usage goal", false, new Runnable() {
+            @Override
+            public void run() {
+                setWindowBlur(false);
+                showUsageGoalDialog(app);
             }
         }));
         final boolean locked = TaktoPrefs.isPackageLocked(this, app.packageName);
         items.add(new PillMenu.ActionItem(locked ? "Unlock" : "Lock", false, new Runnable() {
             @Override
             public void run() {
+                setWindowBlur(false);
                 TaktoPrefs.setPackageLocked(MainActivity.this, app.packageName, !locked);
                 drawerView.refreshFromPrefs();
                 conversationsView.refresh();
@@ -1347,6 +1446,7 @@ public class MainActivity extends Activity {
         items.add(new PillMenu.ActionItem("Hide", false, new Runnable() {
             @Override
             public void run() {
+                setWindowBlur(false);
                 TaktoPrefs.setAppHidden(MainActivity.this, app.packageName, true);
                 drawerView.refreshFromPrefs();
             }
@@ -1354,22 +1454,56 @@ public class MainActivity extends Activity {
         items.add(new PillMenu.ActionItem("App info", false, new Runnable() {
             @Override
             public void run() {
+                setWindowBlur(false);
                 Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                 i.setData(Uri.parse("package:" + app.packageName));
                 startActivity(i);
             }
         }));
+        setWindowBlur(true);
         pillMenu.show(app.label, items);
+    }
+
+    private void showUsageGoalDialog(final AppDrawerView.AppEntry app) {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        int cur = TaktoPrefs.getUsageGoalMinutes(this, app.packageName);
+        if (cur > 0) input.setText(String.valueOf(cur));
+        input.setHint("Daily limit in minutes (0 = off)");
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.GRAY);
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Usage Goal // " + app.label)
+                .setView(input)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String raw = input.getText().toString().trim();
+                        int mins = 0;
+                        try {
+                            if (!raw.isEmpty()) mins = Integer.parseInt(raw);
+                        } catch (NumberFormatException ignored) {
+                        }
+                        TaktoPrefs.setUsageGoalMinutes(MainActivity.this, app.packageName, mins);
+                        Toast.makeText(MainActivity.this,
+                                mins > 0 ? ("Goal set: " + mins + " min/day") : "Goal cleared",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     @Override
     public void onBackPressed() {
         if (pillMenu != null && pillMenu.getVisibility() == View.VISIBLE) {
             pillMenu.dismiss();
+            setWindowBlur(false);
             return;
         }
         if (appSheetView != null && appSheetView.getVisibility() == View.VISIBLE) {
             appSheetView.setVisibility(View.GONE);
+            setWindowBlur(false);
             return;
         }
         if (searchOverlay != null && searchOverlay.getVisibility() == View.VISIBLE) {

@@ -35,9 +35,11 @@ import java.util.regex.Pattern;
 public class TaktoDbHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "takto.db";
-    private static final int DATABASE_VERSION = 4;
+    private static final int DATABASE_VERSION = 5;
 
     public static final String TABLE_ENTRIES = "entries";
+    public static final String TABLE_RECENT_QUERIES = "recent_queries";
+    public static final String TABLE_CONVERSATIONS = "conversations";
     public static final String COL_ID = "id";
     public static final String COL_TYPE = "type";                 // journal, task, expense
     public static final String COL_CONTENT = "content";
@@ -124,6 +126,22 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_type_status ON " + TABLE_ENTRIES + " (" + COL_TYPE + ", " + COL_STATUS + ");");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_logseq_id ON " + TABLE_ENTRIES + " (" + COL_LOGSEQ_ID + ");");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_synced ON " + TABLE_ENTRIES + " (" + COL_SYNCED + ");");
+        createAuxTables(db);
+    }
+
+    private void createAuxTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_RECENT_QUERIES + " ("
+                + "query TEXT PRIMARY KEY, "
+                + "ts INTEGER NOT NULL);");
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_CONVERSATIONS + " ("
+                + "thread_key TEXT PRIMARY KEY, "
+                + "pkg TEXT NOT NULL, "
+                + "title TEXT NOT NULL, "
+                + "last_text TEXT, "
+                + "is_group INTEGER DEFAULT 0, "
+                + "unread INTEGER DEFAULT 1, "
+                + "ts INTEGER NOT NULL);");
+        db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts USING fts4(content, type);");
     }
 
     @Override
@@ -142,6 +160,9 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE " + TABLE_ENTRIES + " ADD COLUMN " + COL_SYNCED + " INTEGER DEFAULT 1;");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_synced ON " + TABLE_ENTRIES + " (" + COL_SYNCED + ");");
             populateLegacyValues(db);
+        }
+        if (oldVersion < 5) {
+            createAuxTables(db);
         }
     }
 
@@ -649,5 +670,48 @@ public class TaktoDbHelper extends SQLiteOpenHelper {
             }
             out.flush();
         }
+    }
+
+    public void saveRecentQuery(String query) {
+        String q = query != null ? query.trim() : "";
+        if (q.isEmpty()) return;
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("query", q);
+        cv.put("ts", System.currentTimeMillis());
+        db.insertWithOnConflict(TABLE_RECENT_QUERIES, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+        db.execSQL("DELETE FROM " + TABLE_RECENT_QUERIES + " WHERE query NOT IN ("
+                + "SELECT query FROM " + TABLE_RECENT_QUERIES + " ORDER BY ts DESC LIMIT 20)");
+    }
+
+    public List<String> getRecentQueries() {
+        List<String> list = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT query FROM " + TABLE_RECENT_QUERIES + " ORDER BY ts DESC LIMIT 20", null)) {
+            if (c != null) {
+                while (c.moveToNext()) list.add(c.getString(0));
+            }
+        }
+        return list;
+    }
+
+    public void upsertConversation(String threadKey, String pkg, String title, String lastText, boolean isGroup, long ts) {
+        if (threadKey == null || pkg == null) return;
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("thread_key", threadKey);
+        cv.put("pkg", pkg);
+        cv.put("title", title != null ? title : pkg);
+        cv.put("last_text", lastText != null ? lastText : "");
+        cv.put("is_group", isGroup ? 1 : 0);
+        cv.put("unread", 1);
+        cv.put("ts", ts);
+        db.insertWithOnConflict(TABLE_CONVERSATIONS, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+        db.execSQL("DELETE FROM " + TABLE_CONVERSATIONS + " WHERE thread_key NOT IN ("
+                + "SELECT thread_key FROM " + TABLE_CONVERSATIONS + " ORDER BY ts DESC LIMIT 100)");
+    }
+
+    public void clearAllConversations() {
+        getWritableDatabase().delete(TABLE_CONVERSATIONS, null, null);
     }
 }
