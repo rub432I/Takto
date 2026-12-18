@@ -479,6 +479,11 @@ public class TaktoPrefs {
             obj.put("sr", d.sunrise);
             obj.put("ss", d.sunset);
             obj.put("ts", d.updatedAtMs);
+            if (d.hourlyTemps != null && d.hourlyTemps.length > 0) {
+                JSONArray hArr = new JSONArray();
+                for (double t : d.hourlyTemps) hArr.put(t);
+                obj.put("hourly", hArr);
+            }
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit().putString(KEY_WEATHER_CACHE, obj.toString()).apply();
         } catch (Exception ignored) {
@@ -491,6 +496,14 @@ public class TaktoPrefs {
         if (raw == null || raw.isEmpty()) return null;
         try {
             JSONObject obj = new JSONObject(raw);
+            double[] hourly = new double[0];
+            JSONArray hArr = obj.optJSONArray("hourly");
+            if (hArr != null && hArr.length() > 0) {
+                hourly = new double[hArr.length()];
+                for (int i = 0; i < hArr.length(); i++) {
+                    hourly[i] = hArr.optDouble(i, 0.0);
+                }
+            }
             return new WeatherService.WeatherData(
                     obj.optString("loc", "Dhaka"),
                     obj.optDouble("tempC", 0.0),
@@ -503,7 +516,8 @@ public class TaktoPrefs {
                     obj.optDouble("uv", 0.0),
                     obj.optString("sr", ""),
                     obj.optString("ss", ""),
-                    obj.optLong("ts", 0L));
+                    obj.optLong("ts", 0L),
+                    hourly);
         } catch (Exception e) {
             return null;
         }

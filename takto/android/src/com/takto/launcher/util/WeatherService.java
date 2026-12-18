@@ -28,6 +28,7 @@ public class WeatherService {
         public final String sunrise;
         public final String sunset;
         public final long updatedAtMs;
+        public final double[] hourlyTemps;
 
         public WeatherData(
                 String locationName,
@@ -42,6 +43,24 @@ public class WeatherService {
                 String sunrise,
                 String sunset,
                 long updatedAtMs) {
+            this(locationName, tempC, feelsLikeC, humidityPct, windKmh, weatherCode,
+                    aqiUs, pm25, uvMax, sunrise, sunset, updatedAtMs, new double[0]);
+        }
+
+        public WeatherData(
+                String locationName,
+                double tempC,
+                double feelsLikeC,
+                int humidityPct,
+                double windKmh,
+                int weatherCode,
+                int aqiUs,
+                double pm25,
+                double uvMax,
+                String sunrise,
+                String sunset,
+                long updatedAtMs,
+                double[] hourlyTemps) {
             this.locationName = locationName;
             this.tempC = tempC;
             this.feelsLikeC = feelsLikeC;
@@ -54,6 +73,7 @@ public class WeatherService {
             this.sunrise = sunrise;
             this.sunset = sunset;
             this.updatedAtMs = updatedAtMs;
+            this.hourlyTemps = hourlyTemps != null ? hourlyTemps : new double[0];
         }
     }
 
@@ -137,6 +157,7 @@ public class WeatherService {
                     String forecastUrl = String.format(Locale.US,
                             "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f"
                                     + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m"
+                                    + "&hourly=temperature_2m"
                                     + "&daily=sunrise,sunset,uv_index_max&timezone=auto&forecast_days=1",
                             lat, lon);
                     String aqiUrl = String.format(Locale.US,
@@ -193,6 +214,19 @@ public class WeatherService {
             if (ssArr != null && ssArr.length() > 0) sunset = ssArr.optString(0, "");
         }
 
+        double[] hourlyTemps = new double[0];
+        JSONObject hourly = f.optJSONObject("hourly");
+        if (hourly != null) {
+            JSONArray tArr = hourly.optJSONArray("temperature_2m");
+            if (tArr != null && tArr.length() > 0) {
+                int len = Math.min(24, tArr.length());
+                hourlyTemps = new double[len];
+                for (int i = 0; i < len; i++) {
+                    hourlyTemps[i] = tArr.optDouble(i, tempC);
+                }
+            }
+        }
+
         int aqiUs = -1;
         double pm25 = 0.0;
         if (aqiStr != null && !aqiStr.isEmpty()) {
@@ -205,7 +239,7 @@ public class WeatherService {
         }
 
         return new WeatherData(locationName, tempC, feelsC, hum, wind, code, aqiUs, pm25, uvMax,
-                sunrise, sunset, System.currentTimeMillis());
+                sunrise, sunset, System.currentTimeMillis(), hourlyTemps);
     }
 
     private static String httpGet(String urlStr) throws Exception {

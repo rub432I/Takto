@@ -10,7 +10,12 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.camera2.CameraCharacteristics;
@@ -80,6 +85,7 @@ public class MetroDashboardView extends ScrollView {
     private TextView dateView;
     private TextView weatherPrimaryView;
     private TextView weatherMetaView;
+    private HourlySparklineView weatherSparklineView;
     private WeatherService.WeatherData cachedWeather;
     private TextView worldClockView;
     private boolean dtgTickerActive = false;
@@ -678,6 +684,19 @@ public class MetroDashboardView extends ScrollView {
         dtgClockView.setVisibility(View.GONE);
         heroOuter.addView(dtgClockView);
 
+        weatherSparklineView = new HourlySparklineView(ctx);
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiUtils.dpToPx(ctx, 40));
+        spLp.topMargin = UiUtils.dpToPx(ctx, 10);
+        weatherSparklineView.setLayoutParams(spLp);
+        if (cachedWeather != null && cachedWeather.hourlyTemps != null && cachedWeather.hourlyTemps.length >= 4) {
+            weatherSparklineView.setHourlyTemps(cachedWeather.hourlyTemps);
+            weatherSparklineView.setVisibility(View.VISIBLE);
+        } else {
+            weatherSparklineView.setVisibility(View.GONE);
+        }
+        heroOuter.addView(weatherSparklineView);
+
         LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         heroLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 4));
@@ -1231,6 +1250,14 @@ public class MetroDashboardView extends ScrollView {
                     if (weatherMetaView != null) {
                         weatherMetaView.setText(WeatherService.formatHeroMeta(data));
                     }
+                    if (weatherSparklineView != null) {
+                        if (data.hourlyTemps != null && data.hourlyTemps.length >= 4) {
+                            weatherSparklineView.setHourlyTemps(data.hourlyTemps);
+                            weatherSparklineView.setVisibility(View.VISIBLE);
+                        } else {
+                            weatherSparklineView.setVisibility(View.GONE);
+                        }
+                    }
                 }
             }
         });
@@ -1703,5 +1730,106 @@ public class MetroDashboardView extends ScrollView {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /**
+     * Smooth 24-hour temperature sparkline curve with translucent accent fill and current-hour marker.
+     */
+    private static class HourlySparklineView extends View {
+        private double[] temps = new double[0];
+        private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path linePath = new Path();
+        private final Path fillPath = new Path();
+
+        HourlySparklineView(Context ctx) {
+            super(ctx);
+            linePaint.setStyle(Paint.Style.STROKE);
+            linePaint.setStrokeWidth(UiUtils.dpToPx(ctx, 2));
+            linePaint.setStrokeCap(Paint.Cap.ROUND);
+            linePaint.setStrokeJoin(Paint.Join.ROUND);
+
+            fillPaint.setStyle(Paint.Style.FILL);
+            dotPaint.setStyle(Paint.Style.FILL);
+
+            textPaint.setTextSize(UiUtils.dpToPx(ctx, 10));
+            textPaint.setTypeface(Typeface.MONOSPACE);
+        }
+
+        void setHourlyTemps(double[] temps) {
+            this.temps = temps != null ? temps : new double[0];
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (temps == null || temps.length < 4) return;
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+
+            double min = temps[0], max = temps[0];
+            for (double t : temps) {
+                if (t < min) min = t;
+                if (t > max) max = t;
+            }
+            double span = Math.max(1.0, max - min);
+
+            int padL = UiUtils.dpToPx(getContext(), 28);
+            int padR = UiUtils.dpToPx(getContext(), 28);
+            int padT = UiUtils.dpToPx(getContext(), 6);
+            int padB = UiUtils.dpToPx(getContext(), 6);
+            float plotW = Math.max(1f, w - padL - padR);
+            float plotH = Math.max(1f, h - padT - padB);
+
+            linePath.reset();
+            fillPath.reset();
+
+            int n = temps.length;
+            float prevX = 0f, prevY = 0f;
+            for (int i = 0; i < n; i++) {
+                float x = padL + (plotW * i) / (n - 1);
+                float norm = (float) ((temps[i] - min) / span);
+                float y = padT + plotH * (1f - norm);
+                if (i == 0) {
+                    linePath.moveTo(x, y);
+                    fillPath.moveTo(x, padT + plotH);
+                    fillPath.lineTo(x, y);
+                } else {
+                    float midX = (prevX + x) * 0.5f;
+                    linePath.cubicTo(midX, prevY, midX, y, x, y);
+                    fillPath.cubicTo(midX, prevY, midX, y, x, y);
+                }
+                prevX = x;
+                prevY = y;
+            }
+            fillPath.lineTo(padL + plotW, padT + plotH);
+            fillPath.close();
+
+            int accent = Theme.ACCENT;
+            int topAlpha = Color.argb(64, Color.red(accent), Color.green(accent), Color.blue(accent));
+            int botAlpha = Color.argb(0, Color.red(accent), Color.green(accent), Color.blue(accent));
+            fillPaint.setShader(new LinearGradient(0, padT, 0, padT + plotH, topAlpha, botAlpha, Shader.TileMode.CLAMP));
+            canvas.drawPath(fillPath, fillPaint);
+
+            linePaint.setColor(accent);
+            canvas.drawPath(linePath, linePaint);
+
+            int curHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            int idx = Math.max(0, Math.min(n - 1, curHour));
+            float dotX = padL + (plotW * idx) / (n - 1);
+            float dotY = padT + plotH * (1f - (float) ((temps[idx] - min) / span));
+            dotPaint.setColor(accent);
+            canvas.drawCircle(dotX, dotY, UiUtils.dpToPx(getContext(), 3.5f), dotPaint);
+
+            textPaint.setColor(Theme.MUTED);
+            textPaint.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText(Math.round(min) + "°", 0, h - padB, textPaint);
+            textPaint.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawText(Math.round(max) + "°", w, padT + UiUtils.dpToPx(getContext(), 8), textPaint);
+        }
     }
 }
