@@ -77,6 +77,8 @@ public class AppDrawerView extends ScrollView {
     private boolean monochromeIcons;
     private String currentQuery = "";
     private Map<String, Integer> notifCounts = new HashMap<>();
+    private String topUsedPackage = "";
+    private long maxUsageMins = 0L;
 
     private LinearLayout rootContainer;
     private TextView usageBanner;
@@ -314,9 +316,15 @@ public class AppDrawerView extends ScrollView {
         notifCounts = latestCounts != null ? latestCounts : new HashMap<String, Integer>();
 
         List<AppEntry> visibleApps = new ArrayList<>();
+        topUsedPackage = "";
+        maxUsageMins = 0L;
         for (AppEntry app : allApps) {
             if (!TaktoPrefs.isAppHidden(ctx, app.packageName)) {
                 visibleApps.add(app);
+                if (app.usageMinutes > maxUsageMins) {
+                    maxUsageMins = app.usageMinutes;
+                    topUsedPackage = app.packageName;
+                }
             }
         }
 
@@ -481,19 +489,26 @@ public class AppDrawerView extends ScrollView {
     }
 
     private View createAppTile(final Context ctx, final AppEntry app) {
+        boolean isTopApp = maxUsageMins > 0 && app.packageName.equals(topUsedPackage);
         LinearLayout tile = new LinearLayout(ctx);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
-        tile.setBackground(Theme.tile(ctx));
+        tile.setBackground(isTopApp ? Theme.accentCard(ctx, Theme.RADIUS_TILE) : Theme.tile(ctx));
         tile.setPadding(UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 6), UiUtils.dpToPx(ctx, 10));
         tile.setMinimumHeight(UiUtils.dpToPx(ctx, 92));
 
         boolean pinned = TaktoPrefs.isPinned(ctx, app.packageName);
+        int barWidthDp = 0;
+        if (maxUsageMins > 0 && app.usageMinutes > 0) {
+            barWidthDp = (int) Math.max(8, Math.round(44.0 * app.usageMinutes / (double) maxUsageMins));
+        } else if (pinned) {
+            barWidthDp = 22;
+        }
         View accentBar = new View(ctx);
-        accentBar.setBackgroundColor(Theme.ACCENT);
-        accentBar.setVisibility(pinned ? View.VISIBLE : View.INVISIBLE);
+        accentBar.setBackgroundColor(isTopApp ? Theme.BLACK : Theme.ACCENT);
+        accentBar.setVisibility(barWidthDp > 0 ? View.VISIBLE : View.INVISIBLE);
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-                UiUtils.dpToPx(ctx, 22), UiUtils.dpToPx(ctx, 2));
+                UiUtils.dpToPx(ctx, Math.max(1, barWidthDp)), UiUtils.dpToPx(ctx, 2));
         barLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 8));
         tile.addView(accentBar, barLp);
 
@@ -532,7 +547,7 @@ public class AppDrawerView extends ScrollView {
         label.setText(app.label);
         label.setTextSize(Theme.TEXT_XS);
         label.setTypeface(TaktoFont.medium(ctx));
-        label.setTextColor(Theme.WHITE);
+        label.setTextColor(isTopApp ? Theme.BLACK : Theme.WHITE);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
@@ -545,13 +560,13 @@ public class AppDrawerView extends ScrollView {
             TextView metaTv = new TextView(ctx);
             if (unreadCount > 0 && !minsStr.isEmpty()) {
                 metaTv.setText("● " + unreadCount + " · " + minsStr);
-                metaTv.setTextColor(Theme.ACCENT);
+                metaTv.setTextColor(isTopApp ? Theme.BLACK : Theme.ACCENT);
             } else if (unreadCount > 0) {
                 metaTv.setText("● " + unreadCount);
-                metaTv.setTextColor(Theme.ACCENT);
+                metaTv.setTextColor(isTopApp ? Theme.BLACK : Theme.ACCENT);
             } else {
                 metaTv.setText(minsStr);
-                metaTv.setTextColor(Theme.MUTED);
+                metaTv.setTextColor(isTopApp ? Theme.BLACK : Theme.MUTED);
             }
             metaTv.setTextSize(Theme.TEXT_XS);
             metaTv.setTypeface(TaktoFont.regular(ctx));

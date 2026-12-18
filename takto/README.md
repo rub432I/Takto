@@ -1,6 +1,6 @@
 # Takto Launcher
 
-Takto is an offline-first, zero-telemetry Android launcher. It captures daily notes, tasks, and expenses simultaneously into local SQLite storage and Logseq Markdown journals.
+Takto is a local-first, zero-telemetry Android launcher. It captures daily notes, tasks, and expenses simultaneously into local SQLite storage and Logseq Markdown journals, with optional opt-in Open-Meteo weather/AQI (city-level 2-decimal coordinates) and Termux `RUN_COMMAND` integration.
 
 ---
 

@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
     private static final int REQUEST_CREATE_APPWIDGET = 4206;
     private static final int APPWIDGET_HOST_ID = 1024;
     private String pendingTermuxCommand = null;
+    private String appliedThemeSignature = "";
 
     private TaktoDbHelper dbHelper;
     private AppWidgetManager appWidgetManager;
@@ -161,6 +162,15 @@ public class MainActivity extends Activity {
 
     private void applyThemeAndWallpaperWindow() {
         Theme.applyFromPrefs(this);
+        String newSig = TaktoPrefs.getAccentColor(this) + ":"
+                + TaktoPrefs.getSurfaceThemeIndex(this) + ":"
+                + TaktoPrefs.isWallpaperBgEnabled(this);
+        if (!appliedThemeSignature.isEmpty() && !appliedThemeSignature.equals(newSig)) {
+            appliedThemeSignature = newSig;
+            recreate();
+            return;
+        }
+        appliedThemeSignature = newSig;
         boolean wp = TaktoPrefs.isWallpaperBgEnabled(this);
         if (wp) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
@@ -181,6 +191,9 @@ public class MainActivity extends Activity {
         }
         if (drawerView != null) {
             drawerView.refreshFromPrefs();
+        }
+        if (bottomBar != null) {
+            bottomBar.refreshDock();
         }
     }
 
@@ -443,6 +456,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPinnedAppsChanged() {
                 metroView.refreshQuickLaunch();
+                if (bottomBar != null) bottomBar.refreshDock();
             }
         });
 
@@ -541,6 +555,7 @@ public class MainActivity extends Activity {
             public void onNotificationsChanged() {
                 if (metroView != null) metroView.refreshNotifications();
                 if (drawerView != null) drawerView.refreshFromPrefs();
+                if (bottomBar != null) bottomBar.refreshDock();
             }
         });
     }
@@ -1100,6 +1115,9 @@ public class MainActivity extends Activity {
         }
         if (drawerView != null) {
             drawerView.refreshFromPrefs();
+        }
+        if (bottomBar != null) {
+            bottomBar.refreshDock();
         }
     }
 

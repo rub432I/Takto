@@ -414,6 +414,9 @@ public class TaktoEngineTest {
         assertEquals("export PATH=\"$HOME/.local/bin:$PATH\"; ls -la",
                 TermuxBridge.buildAgentCommand("> ls -la"),
                 "Termux: strip > prefix");
+        assertEquals("export PATH=\"$HOME/.local/bin:$PATH\"; echo 'hi' \"there\"",
+                TermuxBridge.buildAgentCommand("> echo 'hi' \"there\""),
+                "Termux: preserve quoted args after >");
     }
 
     private static void testDtgAndWorldClock() {

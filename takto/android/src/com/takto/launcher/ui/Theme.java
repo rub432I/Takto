@@ -15,6 +15,7 @@ public final class Theme {
 
     // Core OLED Monochrome + Dynamic Accent & Surface
     public static final int BLACK = Color.BLACK;
+    public static final int SCRIM = Color.argb(230, 0, 0, 0);
     public static int BG = Color.BLACK;
     public static int CARD = Color.parseColor("#1C1C1E");
     public static int PILL = Color.parseColor("#242426");

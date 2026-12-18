@@ -52,6 +52,7 @@ public class TaktoPrefs {
     private static final String KEY_WEATHER_LAT = "weather_lat";
     private static final String KEY_WEATHER_LON = "weather_lon";
     private static final String KEY_WEATHER_CACHE = "weather_cache";
+    private static final String KEY_WEATHER_ENABLED = "weather_enabled";
     private static final String KEY_ACCENT_COLOR = "theme_accent_color";
     private static final String KEY_SURFACE_THEME = "theme_surface";
     private static final String KEY_WALLPAPER_BG = "theme_wallpaper_bg";
@@ -413,6 +414,16 @@ public class TaktoPrefs {
                 .putFloat(KEY_WEATHER_LAT, (float) lat)
                 .putFloat(KEY_WEATHER_LON, (float) lon)
                 .apply();
+    }
+
+    public static boolean isWeatherEnabled(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_WEATHER_ENABLED, false);
+    }
+
+    public static void setWeatherEnabled(Context context, boolean enabled) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_WEATHER_ENABLED, enabled).apply();
     }
 
     public static void saveWeatherCache(Context context, WeatherService.WeatherData d) {

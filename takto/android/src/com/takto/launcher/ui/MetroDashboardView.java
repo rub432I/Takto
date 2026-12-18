@@ -1093,9 +1093,15 @@ public class MetroDashboardView extends ScrollView {
 
     private void maybeRefreshWeather(boolean force) {
         final Context ctx = getContext();
+        if (!force && !TaktoPrefs.isWeatherEnabled(ctx)) {
+            return;
+        }
         long now = System.currentTimeMillis();
         if (!force && cachedWeather != null && (now - cachedWeather.updatedAtMs) < 30 * 60 * 1000L) {
             return;
+        }
+        if (force) {
+            TaktoPrefs.setWeatherEnabled(ctx, true);
         }
         String city = TaktoPrefs.getWeatherLocationName(ctx);
         double lat = TaktoPrefs.getWeatherLat(ctx);

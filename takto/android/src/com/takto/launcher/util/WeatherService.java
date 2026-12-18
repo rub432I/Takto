@@ -130,17 +130,17 @@ public class WeatherService {
 
     public static void fetchWeatherAsync(final Context ctx, final double lat, final double lon,
                                          final String locationName, final WeatherCallback callback) {
-        AppExecutors.getInstance().diskIO().execute(new Runnable() {
+        AppExecutors.getInstance().networkIO().execute(new Runnable() {
             @Override
             public void run() {
                 try {
                     String forecastUrl = String.format(Locale.US,
-                            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
+                            "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f"
                                     + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m"
                                     + "&daily=sunrise,sunset,uv_index_max&timezone=auto&forecast_days=1",
                             lat, lon);
                     String aqiUrl = String.format(Locale.US,
-                            "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.4f&longitude=%.4f"
+                            "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.2f&longitude=%.2f"
                                     + "&current=us_aqi,pm2_5",
                             lat, lon);
 

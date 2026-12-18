@@ -1,8 +1,10 @@
 package com.takto.launcher.ui;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -11,11 +13,16 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import com.takto.launcher.service.TaktoNotificationService;
 import com.takto.launcher.util.MathEvaluator;
 import com.takto.launcher.util.TaktoFont;
+import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
+import java.util.List;
+import java.util.Map;
 
 /**
  * BottomBarView: Universal Capture Bar & Prefix Router
@@ -32,6 +39,7 @@ public class BottomBarView extends LinearLayout {
         void onOpenHelp();
     }
 
+    private LinearLayout dockRow;
     private TextView modeIndicator;
     private TextView pillJournal;
     private TextView pillTask;
@@ -63,9 +71,23 @@ public class BottomBarView extends LinearLayout {
         setOrientation(VERTICAL);
         GradientDrawable fadeBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.TRANSPARENT, Color.parseColor("#E6000000"), Theme.BLACK});
+                new int[]{Color.TRANSPARENT, Theme.SCRIM, Theme.BLACK});
         setBackground(fadeBg);
         setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 14));
+
+        // 0. Ratio 5-App Dock (pinned apps + unread dots)
+        dockRow = new LinearLayout(ctx);
+        dockRow.setOrientation(HORIZONTAL);
+        dockRow.setGravity(Gravity.CENTER);
+        dockRow.setBackground(Theme.card(ctx));
+        int dp = UiUtils.dpToPx(ctx, 8);
+        dockRow.setPadding(dp, dp, dp, dp);
+        LinearLayout.LayoutParams dockLp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        dockLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+        dockRow.setLayoutParams(dockLp);
+        addView(dockRow);
+        refreshDock();
 
         // 1. Tappable prefix pills (j note, t task, $ exp) + contextual mode indicator
         LinearLayout topRow = new LinearLayout(ctx);
@@ -321,6 +343,58 @@ public class BottomBarView extends LinearLayout {
             if (listener != null) {
                 listener.onLaunchTopMatch();
             }
+        }
+    }
+
+    public void refreshDock() {
+        if (dockRow == null) return;
+        final Context ctx = getContext();
+        dockRow.removeAllViews();
+        List<TaktoPrefs.PinnedApp> pinned = TaktoPrefs.getPinnedApps(ctx);
+        if (pinned.isEmpty()) {
+            dockRow.setVisibility(GONE);
+            return;
+        }
+        dockRow.setVisibility(VISIBLE);
+        Map<String, Integer> counts = TaktoNotificationService.getCountsByPackage();
+        int limit = Math.min(5, pinned.size());
+        for (int i = 0; i < limit; i++) {
+            final TaktoPrefs.PinnedApp pa = pinned.get(i);
+            LinearLayout slot = new LinearLayout(ctx);
+            slot.setOrientation(VERTICAL);
+            slot.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams slotLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.0f);
+            slot.setLayoutParams(slotLp);
+
+            ImageView iv = new ImageView(ctx);
+            int sz = UiUtils.dpToPx(ctx, 26);
+            iv.setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
+            try {
+                Drawable icon = ctx.getPackageManager().getApplicationIcon(pa.packageName);
+                iv.setImageDrawable(icon);
+            } catch (Exception ignored) {
+            }
+            slot.addView(iv);
+
+            Integer unread = counts != null ? counts.get(pa.packageName) : null;
+            if (unread != null && unread > 0) {
+                View dot = new View(ctx);
+                dot.setBackground(Theme.circle(Theme.ACCENT));
+                LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(
+                        UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 5));
+                dotLp.setMargins(0, UiUtils.dpToPx(ctx, 3), 0, 0);
+                slot.addView(dot, dotLp);
+            }
+
+            slot.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(pa.packageName);
+                    if (launch != null) ctx.startActivity(launch);
+                }
+            });
+            UiUtils.attachPressAnimation(slot);
+            dockRow.addView(slot);
         }
     }
 

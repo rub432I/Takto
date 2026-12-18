@@ -15,11 +15,13 @@ public class AppExecutors {
 
     private final Executor diskIO;
     private final Executor appScanner;
+    private final Executor networkIO;
     private final Executor mainThread;
 
     private AppExecutors() {
         this.diskIO = Executors.newSingleThreadExecutor();
         this.appScanner = Executors.newFixedThreadPool(2);
+        this.networkIO = Executors.newFixedThreadPool(2);
         this.mainThread = new MainThreadExecutor();
     }
 
@@ -42,6 +44,13 @@ public class AppExecutors {
      */
     public Executor appScanner() {
         return appScanner;
+    }
+
+    /**
+     * Dedicated executor for opt-in network requests (e.g., Open-Meteo weather/AQI).
+     */
+    public Executor networkIO() {
+        return networkIO;
     }
 
     /**
