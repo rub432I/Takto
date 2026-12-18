@@ -82,6 +82,9 @@ public class MainActivity extends Activity {
     private static final int APPWIDGET_HOST_ID = 1024;
     private String pendingTermuxCommand = null;
     private String appliedThemeSignature = "";
+    private boolean needsDataRefresh = false;
+    private boolean needsDrawerRefresh = false;
+    private boolean needsNotifRefresh = true;
 
     private TaktoDbHelper dbHelper;
     private AppWidgetManager appWidgetManager;
@@ -331,6 +334,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        needsDataRefresh = true;
+        needsDrawerRefresh = true;
+        needsNotifRefresh = true;
         if (appWidgetHost != null) {
             try {
                 appWidgetHost.stopListening();
@@ -422,6 +428,8 @@ public class MainActivity extends Activity {
                 syncFromLogseqAsync(false);
             }
         } else if (requestCode == REQUEST_CODE_ONBOARDING) {
+            needsDataRefresh = true;
+            needsDrawerRefresh = true;
             applyThemeAndWallpaperWindow();
             checkDefaultHomeStatus();
         } else if (requestCode == REQUEST_CODE_ROLE_HOME) {
@@ -429,6 +437,9 @@ public class MainActivity extends Activity {
         } else if (requestCode == BiometricGate.REQUEST_CODE_KEYGUARD) {
             BiometricGate.handleKeyguardResult(resultCode);
         } else if (requestCode == REQUEST_CODE_SETTINGS) {
+            needsDataRefresh = true;
+            needsDrawerRefresh = true;
+            needsNotifRefresh = true;
             applyThemeAndWallpaperWindow();
             if (resultCode == RESULT_OK && data != null) {
                 handleSettingsAction(data.getStringExtra(SettingsActivity.EXTRA_ACTION));
@@ -1408,22 +1419,32 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        refreshAllViews();
-        checkStorageAccess();
-
-        syncFromLogseqAsync(false);
-        if (metroView != null) {
-            metroView.refreshNotifications();
+        if (needsDataRefresh) {
+            needsDataRefresh = false;
+            refreshAllViews();
+            checkStorageAccess();
+            syncFromLogseqAsync(false);
         }
-        if (drawerView != null) {
-            drawerView.refreshFromPrefs();
-            if (azDrawerOverlay != null) azDrawerOverlay.refreshFromPrefs();
+        if (needsNotifRefresh) {
+            needsNotifRefresh = false;
+            if (metroView != null) {
+                metroView.refreshNotifications();
+            }
+            if (conversationsView != null) {
+                conversationsView.refresh();
+            }
         }
-        if (bottomBar != null) {
-            bottomBar.refreshDock();
-        }
-        if (conversationsView != null) {
-            conversationsView.refresh();
+        if (needsDrawerRefresh) {
+            needsDrawerRefresh = false;
+            if (drawerView != null) {
+                drawerView.refreshFromPrefs();
+            }
+            if (azDrawerOverlay != null) {
+                azDrawerOverlay.refreshFromPrefs();
+            }
+            if (bottomBar != null) {
+                bottomBar.refreshDock();
+            }
         }
     }
 
@@ -1449,16 +1470,26 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        closeAzDrawerOverlay();
-        if (searchOverlay != null) searchOverlay.setVisibility(View.GONE);
-        if (pillMenu != null) pillMenu.dismiss();
-        if (appSheetView != null) appSheetView.setVisibility(View.GONE);
-        setWindowBlur(false);
-        if (bottomBar != null) {
-            bottomBar.clearInput();
+        boolean azOpen = azDrawerOverlay != null && azDrawerOverlay.getVisibility() == View.VISIBLE;
+        boolean searchOpen = searchOverlay != null && searchOverlay.getVisibility() == View.VISIBLE;
+        boolean pillOpen = pillMenu != null && pillMenu.getVisibility() == View.VISIBLE;
+        boolean sheetOpen = appSheetView != null && appSheetView.getVisibility() == View.VISIBLE;
+        boolean hasInput = bottomBar != null && bottomBar.hasInput();
+        if (!azOpen && !searchOpen && !pillOpen && !sheetOpen && !hasInput && currentPage == 1) {
+            return;
         }
-        if (drawerView != null) {
-            drawerView.filter("");
+        if (azOpen) closeAzDrawerOverlay();
+        if (searchOpen) searchOverlay.setVisibility(View.GONE);
+        if (pillOpen) pillMenu.dismiss();
+        if (sheetOpen) {
+            appSheetView.setVisibility(View.GONE);
+            setWindowBlur(false);
+        }
+        if (hasInput) {
+            bottomBar.clearInput();
+            if (drawerView != null) {
+                drawerView.filter("");
+            }
         }
         if (pager != null && currentPage != 1) {
             smoothScrollToPage(1);
