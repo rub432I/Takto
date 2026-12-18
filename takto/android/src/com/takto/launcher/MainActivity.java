@@ -32,14 +32,19 @@ import android.widget.Toast;
 import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.service.TaktoNotificationService;
 import com.takto.launcher.ui.AppDrawerView;
+import com.takto.launcher.ui.AppSheetView;
 import com.takto.launcher.ui.BottomBarView;
+import com.takto.launcher.ui.ConversationsView;
 import com.takto.launcher.ui.InternalThreadView;
 import com.takto.launcher.ui.MetroDashboardView;
 import com.takto.launcher.ui.OnboardingActivity;
+import com.takto.launcher.ui.PillMenu;
+import com.takto.launcher.ui.SearchOverlayView;
 import com.takto.launcher.ui.SettingsActivity;
 import com.takto.launcher.ui.TaktoPager;
 import com.takto.launcher.ui.Theme;
 import com.takto.launcher.util.AppExecutors;
+import com.takto.launcher.util.BiometricGate;
 import com.takto.launcher.util.JournalStore;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.TaktoFont;
@@ -83,6 +88,10 @@ public class MainActivity extends Activity {
     private MetroDashboardView metroView;
     private InternalThreadView threadView;
     private AppDrawerView drawerView;
+    private ConversationsView conversationsView;
+    private SearchOverlayView searchOverlay;
+    private AppSheetView appSheetView;
+    private PillMenu pillMenu;
     private BottomBarView bottomBar;
     private TextView defaultHomeBanner;
     private TextView storageWarningBanner;
@@ -142,15 +151,21 @@ public class MainActivity extends Activity {
         metroView = new MetroDashboardView(this);
         threadView = new InternalThreadView(this);
         drawerView = new AppDrawerView(this);
+        conversationsView = new ConversationsView(this);
 
         pager.addView(metroView);
         pager.addView(threadView);
         pager.addView(drawerView);
+        pager.addView(conversationsView);
 
         contentVertical.addView(pager, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
 
         rootLayout.addView(contentVertical, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        searchOverlay = new SearchOverlayView(this);
+        rootLayout.addView(searchOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // 4. Bottom Universal Capture Bar
@@ -160,9 +175,18 @@ public class MainActivity extends Activity {
         bottomParams.gravity = Gravity.BOTTOM;
         rootLayout.addView(bottomBar, bottomParams);
 
+        appSheetView = new AppSheetView(this);
+        rootLayout.addView(appSheetView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        pillMenu = new PillMenu(this);
+        rootLayout.addView(pillMenu, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         metroView.setClipToPadding(false);
         threadView.setClipToPadding(false);
         drawerView.setClipToPadding(false);
+        conversationsView.setClipToPadding(false);
         bottomBar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override
             public void onLayoutChange(View v, int left, int top, int right, int bottom,
@@ -173,6 +197,7 @@ public class MainActivity extends Activity {
                     metroView.setPadding(0, 0, 0, pad);
                     threadView.setPadding(0, 0, 0, pad);
                     drawerView.setPadding(0, 0, 0, pad);
+                    conversationsView.setPadding(0, 0, 0, pad);
                 }
             }
         });
@@ -233,6 +258,9 @@ public class MainActivity extends Activity {
         }
         if (bottomBar != null) {
             bottomBar.refreshDock();
+        }
+        if (conversationsView != null) {
+            conversationsView.refresh();
         }
     }
 
@@ -345,6 +373,8 @@ public class MainActivity extends Activity {
             checkDefaultHomeStatus();
         } else if (requestCode == REQUEST_CODE_ROLE_HOME) {
             checkDefaultHomeStatus();
+        } else if (requestCode == BiometricGate.REQUEST_CODE_KEYGUARD) {
+            BiometricGate.handleKeyguardResult(resultCode);
         } else if (requestCode == REQUEST_CODE_SETTINGS) {
             applyThemeAndWallpaperWindow();
             if (resultCode == RESULT_OK && data != null) {
@@ -545,9 +575,45 @@ public class MainActivity extends Activity {
 
         drawerView.setOnAppLaunchedListener(new AppDrawerView.OnAppLaunchedListener() {
             @Override
-            public void onAppLaunched(AppDrawerView.AppEntry app) {
-                bottomBar.clearInput();
-                drawerView.filter("");
+            public void onAppLaunched(final AppDrawerView.AppEntry app) {
+                launchPackageGated(app.packageName, app.label, app.category);
+            }
+        });
+
+        drawerView.setOnAppLongPressListener(new AppDrawerView.OnAppLongPressListener() {
+            @Override
+            public void onAppLongPressed(final AppDrawerView.AppEntry app) {
+                showRatioPillMenuForApp(app);
+            }
+        });
+
+        searchOverlay.setOnSearchActionListener(new SearchOverlayView.OnSearchActionListener() {
+            @Override
+            public void onOpenApp(String packageName) {
+                launchPackageGated(packageName, packageName, null);
+            }
+
+            @Override
+            public void onSelectQuery(String query) {
+                searchOverlay.updateQuery(query, dbHelper);
+            }
+
+            @Override
+            public void onClose() {
+                searchOverlay.setVisibility(View.GONE);
+            }
+        });
+
+        appSheetView.setOnAppSheetActionListener(new AppSheetView.OnAppSheetActionListener() {
+            @Override
+            public void onAppStateChanged() {
+                drawerView.refreshFromPrefs();
+                conversationsView.refresh();
+                bottomBar.refreshDock();
+            }
+
+            @Override
+            public void onClose() {
             }
         });
 
@@ -638,6 +704,7 @@ public class MainActivity extends Activity {
             public void onNotificationsChanged() {
                 if (metroView != null) metroView.refreshNotifications();
                 if (drawerView != null) drawerView.refreshFromPrefs();
+                if (conversationsView != null) conversationsView.refresh();
                 if (bottomBar != null) bottomBar.refreshDock();
             }
         });
@@ -1202,6 +1269,9 @@ public class MainActivity extends Activity {
         if (bottomBar != null) {
             bottomBar.refreshDock();
         }
+        if (conversationsView != null) {
+            conversationsView.refresh();
+        }
     }
 
     @Override
@@ -1219,8 +1289,93 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void launchPackageGated(final String pkg, final String label, final String category) {
+        if (BiometricGate.isLocked(this, pkg, category)) {
+            BiometricGate.authenticate(this, pkg, "Unlock " + label, new BiometricGate.GateCallback() {
+                @Override
+                public void onUnlocked() {
+                    startAppPackage(pkg);
+                }
+
+                @Override
+                public void onFailed() {
+                    Toast.makeText(MainActivity.this, "Authentication required", Toast.LENGTH_SHORT).show();
+                }
+            });
+        } else {
+            startAppPackage(pkg);
+        }
+    }
+
+    private void startAppPackage(String pkg) {
+        Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (intent != null) {
+            startActivity(intent);
+            bottomBar.clearInput();
+            drawerView.filter("");
+            if (searchOverlay != null) searchOverlay.setVisibility(View.GONE);
+        }
+    }
+
+    private void showRatioPillMenuForApp(final AppDrawerView.AppEntry app) {
+        List<PillMenu.ActionItem> items = new ArrayList<>();
+        final boolean isPinned = TaktoPrefs.isPinned(this, app.packageName);
+        items.add(new PillMenu.ActionItem(isPinned ? "Undock" : "Dock", true, new Runnable() {
+            @Override
+            public void run() {
+                TaktoPrefs.togglePinnedApp(MainActivity.this, app.label, app.packageName);
+                bottomBar.refreshDock();
+                drawerView.refreshFromPrefs();
+            }
+        }));
+        items.add(new PillMenu.ActionItem("App dashboard", false, new Runnable() {
+            @Override
+            public void run() {
+                appSheetView.showForApp(app.packageName, app.label);
+            }
+        }));
+        final boolean locked = TaktoPrefs.isPackageLocked(this, app.packageName);
+        items.add(new PillMenu.ActionItem(locked ? "Unlock" : "Lock", false, new Runnable() {
+            @Override
+            public void run() {
+                TaktoPrefs.setPackageLocked(MainActivity.this, app.packageName, !locked);
+                drawerView.refreshFromPrefs();
+                conversationsView.refresh();
+                Toast.makeText(MainActivity.this, (!locked ? "Locked " : "Unlocked ") + app.label, Toast.LENGTH_SHORT).show();
+            }
+        }));
+        items.add(new PillMenu.ActionItem("Hide", false, new Runnable() {
+            @Override
+            public void run() {
+                TaktoPrefs.setAppHidden(MainActivity.this, app.packageName, true);
+                drawerView.refreshFromPrefs();
+            }
+        }));
+        items.add(new PillMenu.ActionItem("App info", false, new Runnable() {
+            @Override
+            public void run() {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                i.setData(Uri.parse("package:" + app.packageName));
+                startActivity(i);
+            }
+        }));
+        pillMenu.show(app.label, items);
+    }
+
     @Override
     public void onBackPressed() {
+        if (pillMenu != null && pillMenu.getVisibility() == View.VISIBLE) {
+            pillMenu.dismiss();
+            return;
+        }
+        if (appSheetView != null && appSheetView.getVisibility() == View.VISIBLE) {
+            appSheetView.setVisibility(View.GONE);
+            return;
+        }
+        if (searchOverlay != null && searchOverlay.getVisibility() == View.VISIBLE) {
+            searchOverlay.setVisibility(View.GONE);
+            return;
+        }
         if (bottomBar != null && bottomBar.hasInput()) {
             bottomBar.clearInput();
             if (drawerView != null) drawerView.filter("");

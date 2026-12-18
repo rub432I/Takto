@@ -140,6 +140,15 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        final boolean reduceMotion = TaktoPrefs.isReduceMotion(this);
+        addRow("Reduce Motion", reduceMotion ? "ON (Skip Animations)" : "OFF", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                TaktoPrefs.setReduceMotion(SettingsActivity.this, !reduceMotion);
+                renderSettings();
+            }
+        });
+
         addRow("Clock Format", TaktoPrefs.getClockModeLabel(this), new View.OnClickListener() {
             @Override
             public void onClick(View v) {

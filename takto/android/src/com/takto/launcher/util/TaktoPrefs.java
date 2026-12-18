@@ -58,6 +58,12 @@ public class TaktoPrefs {
     private static final String KEY_WALLPAPER_BG = "theme_wallpaper_bg";
     private static final String KEY_WIDGET_IDS = "metro_widget_ids";
     private static final String KEY_AZ_DRAWER = "az_drawer_mode";
+    private static final String KEY_REDUCE_MOTION = "reduce_motion";
+    private static final String KEY_LOCKED_PKGS = "locked_packages";
+    private static final String KEY_LOCKED_CATS = "locked_categories";
+    private static final String KEY_MUTED_PKGS = "muted_packages";
+    private static final String KEY_USAGE_GOAL_PREFIX = "usage_goal_";
+    private static final String KEY_SEARCH_ENGINE = "search_engine_url";
 
     public static final String[] ACCENT_NAMES = new String[]{
             "Ratio Yellow", "Cyber Cyan", "Emerald", "Crimson", "Pure White"
@@ -647,5 +653,82 @@ public class TaktoPrefs {
     public static void setAzDrawerMode(Context context, boolean az) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_AZ_DRAWER, az).apply();
+    }
+
+    public static boolean isReduceMotion(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_REDUCE_MOTION, false);
+    }
+
+    public static void setReduceMotion(Context context, boolean enabled) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_REDUCE_MOTION, enabled).apply();
+    }
+
+    public static boolean isPackageLocked(Context context, String pkg) {
+        return isInStringSet(context, KEY_LOCKED_PKGS, pkg);
+    }
+
+    public static void setPackageLocked(Context context, String pkg, boolean locked) {
+        setInStringSet(context, KEY_LOCKED_PKGS, pkg, locked);
+    }
+
+    public static boolean isCategoryLocked(Context context, String cat) {
+        return isInStringSet(context, KEY_LOCKED_CATS, cat);
+    }
+
+    public static void setCategoryLocked(Context context, String cat, boolean locked) {
+        setInStringSet(context, KEY_LOCKED_CATS, cat, locked);
+    }
+
+    public static boolean isPackageMuted(Context context, String pkg) {
+        return isInStringSet(context, KEY_MUTED_PKGS, pkg);
+    }
+
+    public static void setPackageMuted(Context context, String pkg, boolean muted) {
+        setInStringSet(context, KEY_MUTED_PKGS, pkg, muted);
+    }
+
+    public static int getUsageGoalMinutes(Context context, String pkg) {
+        if (pkg == null) return 0;
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_USAGE_GOAL_PREFIX + pkg, 0);
+    }
+
+    public static void setUsageGoalMinutes(Context context, String pkg, int mins) {
+        if (pkg == null || pkg.isEmpty()) return;
+        SharedPreferences.Editor ed = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit();
+        if (mins <= 0) {
+            ed.remove(KEY_USAGE_GOAL_PREFIX + pkg);
+        } else {
+            ed.putInt(KEY_USAGE_GOAL_PREFIX + pkg, mins);
+        }
+        ed.apply();
+    }
+
+    public static String getSearchEngine(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_SEARCH_ENGINE, "https://duckduckgo.com/?q=");
+    }
+
+    public static void setSearchEngine(Context context, String urlPrefix) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_SEARCH_ENGINE, urlPrefix).apply();
+    }
+
+    private static boolean isInStringSet(Context context, String key, String value) {
+        if (value == null) return false;
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getStringSet(key, new java.util.HashSet<String>())
+                .contains(value);
+    }
+
+    private static void setInStringSet(Context context, String key, String value, boolean present) {
+        if (value == null || value.isEmpty()) return;
+        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        java.util.Set<String> set = new java.util.HashSet<>(
+                sp.getStringSet(key, new java.util.HashSet<String>()));
+        if (present) set.add(value); else set.remove(value);
+        sp.edit().putStringSet(key, set).apply();
     }
 }

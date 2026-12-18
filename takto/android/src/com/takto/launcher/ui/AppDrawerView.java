@@ -66,6 +66,10 @@ public class AppDrawerView extends FrameLayout {
         void onAppLaunched(AppEntry app);
     }
 
+    public interface OnAppLongPressListener {
+        void onAppLongPressed(AppEntry app);
+    }
+
     public static class AppEntry {
         public String label;
         public String packageName;
@@ -76,6 +80,7 @@ public class AppDrawerView extends FrameLayout {
 
     private OnAppPinChangeListener pinChangeListener;
     private OnAppLaunchedListener appLaunchedListener;
+    private OnAppLongPressListener appLongPressListener;
     private final List<AppEntry> allApps = new ArrayList<>();
     private final LruCache<String, Drawable> iconCache = new LruCache<>(96);
     private final ColorMatrixColorFilter monoFilter;
@@ -137,6 +142,10 @@ public class AppDrawerView extends FrameLayout {
 
     public void setOnAppLaunchedListener(OnAppLaunchedListener listener) {
         this.appLaunchedListener = listener;
+    }
+
+    public void setOnAppLongPressListener(OnAppLongPressListener listener) {
+        this.appLongPressListener = listener;
     }
 
     private void init() {
@@ -776,12 +785,11 @@ public class AppDrawerView extends FrameLayout {
         tile.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(app.packageName);
-                if (launch != null) {
-                    ctx.startActivity(launch);
-                    if (appLaunchedListener != null) {
-                        appLaunchedListener.onAppLaunched(app);
-                    }
+                if (appLaunchedListener != null) {
+                    appLaunchedListener.onAppLaunched(app);
+                } else {
+                    Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(app.packageName);
+                    if (launch != null) ctx.startActivity(launch);
                 }
             }
         });
@@ -789,7 +797,11 @@ public class AppDrawerView extends FrameLayout {
         tile.setOnLongClickListener(new OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
-                showAppActionDialog(app);
+                if (appLongPressListener != null) {
+                    appLongPressListener.onAppLongPressed(app);
+                } else {
+                    showAppActionDialog(app);
+                }
                 return true;
             }
         });
