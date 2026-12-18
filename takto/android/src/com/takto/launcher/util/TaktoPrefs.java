@@ -57,6 +57,7 @@ public class TaktoPrefs {
     private static final String KEY_SURFACE_THEME = "theme_surface";
     private static final String KEY_WALLPAPER_BG = "theme_wallpaper_bg";
     private static final String KEY_WIDGET_IDS = "metro_widget_ids";
+    private static final String KEY_AZ_DRAWER = "az_drawer_mode";
 
     public static final String[] ACCENT_NAMES = new String[]{
             "Ratio Yellow", "Cyber Cyan", "Emerald", "Crimson", "Pure White"
@@ -281,8 +282,9 @@ public class TaktoPrefs {
 
     public static boolean isTileVisible(Context context, String tileKey) {
         if (tileKey == null) return true;
+        boolean def = !TILE_QUICK_LAUNCH.equals(tileKey);
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_TILE_PREFIX + tileKey, true);
+                .getBoolean(KEY_TILE_PREFIX + tileKey, def);
     }
 
     public static void setTileVisible(Context context, String tileKey, boolean visible) {
@@ -635,5 +637,15 @@ public class TaktoPrefs {
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putString(KEY_WIDGET_IDS, sb.toString()).apply();
+    }
+
+    public static boolean isAzDrawerMode(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_AZ_DRAWER, false);
+    }
+
+    public static void setAzDrawerMode(Context context, boolean az) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_AZ_DRAWER, az).apply();
     }
 }

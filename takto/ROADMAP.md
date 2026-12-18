@@ -1,17 +1,28 @@
-# Takto Launcher Roadmap
+# Takto Launcher Roadmap (Ratio-Parity & Beyond)
 
-## Completed (v0.4.0)
+## Completed (v0.5.0 + P0 Fixes)
 - [x] 3-page GPU-layered horizontal pager (`MetroDashboardView`, `InternalThreadView`, `AppDrawerView`)
 - [x] Dual-write SQLite + Logseq Markdown sync (`j`, `t`, `$`, math, SAF, multi-day history, edit/delete/copy/share)
-- [x] Metro dashboard: 12h/24h clock, stats, monthly expense budget & `#tag` breakdown, CSV export, device status & torch, notifications hub (`Clear All`), quick launch, terminal & agent (`agy` / `claude` / Termux), tasks, focus timer, unit converter, tile visibility toggles
-- [x] App drawer: UsageStats, unread badges, monochrome/API 33+ icons, shortcuts, hidden apps, category overrides, quick-jump pills, auto-launch single match
-- [x] Backup & restore (`takto.db` + `takto_prefs.json`), Home `onNewIntent` snap-to-center, `?`/`help` cheat sheet
+- [x] Dedicated `networkIO()` executor, opt-in 2-decimal Open-Meteo Weather & AQI, Military DTG (with seconds) + World Clock
+- [x] Theme/Accent/Wallpaper engine (`recreate()` on change), Ratio-style 6-step `OnboardingActivity`, full-screen `SettingsActivity`, `AppWidgetHost` on Metro
+- [x] 5-App Bottom Dock with unread dots, Top-app yellow tile highlight, proportional top usage bar
 
-## In Progress / Planned (v0.5.0+)
-- [x] **Back Button Fix:** Never exit Home Launcher on Back; clear active search/filter or snap back to center page.
-- [x] **Military DTG Clock (with seconds) + World Clock:** `DDHHMMSS MMM YY` live-ticking DTG format and configurable secondary timezone strip on Metro.
-- [x] **Weather, AQI & Meteorological Hero Card:** Replace `Today →` with live Open-Meteo temperature, condition, US AQI, PM2.5, humidity, wind, UV, and sunrise/sunset with local cache.
-- [x] **Ratio-Style Onboarding Flow:** Multi-step interactive onboarding (welcome, permissions, SAF folder, default home, theme/accent, quick-launch selection) modeled directly after Blloc Ratio's walkthrough.
-- [x] **Native Settings Screen:** Replace `AlertDialog` settings menus with a dedicated full-screen OLED `SettingsActivity` / sheet with categorized sections, toggles, and previews.
-- [x] **Theme, Accent Color & Wallpaper Engine:** Selectable accent palettes (Ratio Yellow, Cyan, Emerald, Crimson, Pure White), OLED/Dark/Light surface modes, and custom wallpaper/blur/dimming controls.
-- [x] **Android AppWidgets Host on Metro (Leftmost Page):** `AppWidgetHost` + `AppWidgetManager` integration allowing users to pin, resize, and remove standard Android widgets directly on the leftmost Metro page.
+## Active Build Order (Post-v0.5.0)
+### Phase 1: Layout, Navigation & A–Z Drawer (Completed)
+- [x] **Measured Bottom Bar Insets + Scrim:** `OnLayoutChangeListener` on `BottomBarView` feeding `setClipToPadding(false)` and dynamic bottom padding on every page's `ScrollView`.
+- [x] **Weather & DTG Header Split:** Weighted weather column + fixed clock column; drop ticking Military DTG onto its own line so `km/h` never collides.
+- [x] **Dock Usage Labels:** Show `"3min"` usage label under dock icons.
+- [x] **Default-Home Banner:** `RoleManager.isRoleHeld(ROLE_HOME)` + `createRequestRoleIntent` on API 29+ (`ACTION_HOME_SETTINGS` below) banner at top of home pages.
+- [x] **A–Z App Drawer Mode + Scrubber + NEW Pill:** `CAT` / `A–Z` toggle, `*` + letter sections in 5-column grid, right-edge touch scrubber with `CLOCK_TICK` haptic + letter bubble, `NEW` pill (`firstInstallTime <= 48h`).
+
+### Phase 2: Search Overlay & FTS4
+- [ ] **Unified Search Overlay:** Focus capture bar -> cross-fade dock out, spring panel up with default-engine banner, up to 20 recent queries (SQLite), starred-contacts strip (`READ_CONTACTS` + manual pins), recent-apps row (`UsageStatsManager` events), live filtering across apps + entries (FTS4) + math + prefixes.
+
+### Phase 3: Pill Menu, Usage Goals & App Dashboard
+- [ ] **Hold-to-Lift Pill Menu + Multi-Select:** Scale/elevate pressed tile, dim siblings, pop staggered pill buttons (`OvershootInterpolator`) for Remove, Dock, Select, Usage goal, App dashboard; multi-select batch bar (Move, Hide, Lock, Dock).
+- [ ] **Usage Goal Interstitial:** Per-app daily minutes cap checked on launch with delayed "Open anyway".
+- [ ] **Full-Screen App Dashboard:** `versionName`, `StorageStatsManager` storage/data count-up (`ValueAnimator` 1.2s), 24-hour `queryEvents` bar chart, Info/Uninstall (`REQUEST_DELETE_PACKAGES`), Icon/Tile-style overrides, Lock/Mute/Expand row, `setBackgroundBlurRadius` (API 31+).
+
+### Phase 4: Biometric Lock, Motion & Conversations (4th Page)
+- [ ] **BiometricGate + `FingerprintLockView`:** `BiometricPrompt` (API 28+, `USE_BIOMETRIC`) / `KeyguardManager` fallback (API 26–27), per-app/category locks, 1.5s `PathMeasure.getSegment` concentric ridge + rotating shackle animation, reduce-motion toggle.
+- [ ] **Conversations Page (4th Pager Page):** Fed by `TaktoNotificationService` (`MessagingStyle`, `EXTRA_CONVERSATION_TITLE`, `EXTRA_MESSAGES`, `getLargeIcon` avatars, `RemoteInput` inline reply, SQLite thread persistence).

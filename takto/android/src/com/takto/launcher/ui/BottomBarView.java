@@ -357,6 +357,7 @@ public class BottomBarView extends LinearLayout {
         }
         dockRow.setVisibility(VISIBLE);
         Map<String, Integer> counts = TaktoNotificationService.getCountsByPackage();
+        Map<String, Long> usageMins = AppDrawerView.queryTodayUsageMinutes(ctx);
         int limit = Math.min(5, pinned.size());
         for (int i = 0; i < limit; i++) {
             final TaktoPrefs.PinnedApp pa = pinned.get(i);
@@ -376,14 +377,34 @@ public class BottomBarView extends LinearLayout {
             }
             slot.addView(iv);
 
+            Long minsObj = usageMins != null ? usageMins.get(pa.packageName) : null;
+            long mins = minsObj != null ? minsObj : 0L;
             Integer unread = counts != null ? counts.get(pa.packageName) : null;
-            if (unread != null && unread > 0) {
-                View dot = new View(ctx);
-                dot.setBackground(Theme.circle(Theme.ACCENT));
-                LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(
-                        UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 5));
-                dotLp.setMargins(0, UiUtils.dpToPx(ctx, 3), 0, 0);
-                slot.addView(dot, dotLp);
+            boolean hasUnread = unread != null && unread > 0;
+
+            if (mins > 0 || hasUnread) {
+                LinearLayout metaRow = new LinearLayout(ctx);
+                metaRow.setOrientation(HORIZONTAL);
+                metaRow.setGravity(Gravity.CENTER);
+                metaRow.setPadding(0, UiUtils.dpToPx(ctx, 3), 0, 0);
+
+                if (hasUnread) {
+                    View dot = new View(ctx);
+                    dot.setBackground(Theme.circle(Theme.ACCENT));
+                    LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(
+                            UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 5));
+                    if (mins > 0) dotLp.setMargins(0, 0, UiUtils.dpToPx(ctx, 3), 0);
+                    metaRow.addView(dot, dotLp);
+                }
+                if (mins > 0) {
+                    TextView minsTv = new TextView(ctx);
+                    minsTv.setText(AppDrawerView.formatMinutes(mins));
+                    minsTv.setTextSize(10);
+                    minsTv.setTypeface(TaktoFont.regular(ctx));
+                    minsTv.setTextColor(Theme.MUTED);
+                    metaRow.addView(minsTv);
+                }
+                slot.addView(metaRow);
             }
 
             slot.setOnClickListener(new OnClickListener() {

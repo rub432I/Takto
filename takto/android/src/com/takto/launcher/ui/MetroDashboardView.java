@@ -76,6 +76,7 @@ public class MetroDashboardView extends ScrollView {
     private SimpleDateFormat timeFormat;
 
     private TextView clockView;
+    private TextView dtgClockView;
     private TextView dateView;
     private TextView weatherPrimaryView;
     private TextView weatherMetaView;
@@ -529,16 +530,20 @@ public class MetroDashboardView extends ScrollView {
         contentLayout.setPadding(UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 36), UiUtils.dpToPx(ctx, 16), UiUtils.dpToPx(ctx, 96));
         UiUtils.enableSmoothLayout(contentLayout);
 
-        // 1. Ratio "Today ->" Hero Card (Date on left, Clock on right)
+        // 1. Hero Card (Weather & AQI on left, 12h/24h Clock on right; DTG on its own line)
+        LinearLayout heroOuter = new LinearLayout(ctx);
+        heroOuter.setOrientation(LinearLayout.VERTICAL);
+        heroOuter.setBackground(createCardDrawable(null, null));
+        int hp = UiUtils.dpToPx(ctx, 16);
+        heroOuter.setPadding(hp, hp, hp, hp);
+
         LinearLayout heroCard = new LinearLayout(ctx);
         heroCard.setOrientation(LinearLayout.HORIZONTAL);
         heroCard.setGravity(Gravity.CENTER_VERTICAL);
-        heroCard.setBackground(createCardDrawable(null, null));
-        int hp = UiUtils.dpToPx(ctx, 16);
-        heroCard.setPadding(hp, hp, hp, hp);
 
         LinearLayout heroLeft = new LinearLayout(ctx);
         heroLeft.setOrientation(LinearLayout.VERTICAL);
+        heroLeft.setPadding(0, 0, UiUtils.dpToPx(ctx, 12), 0);
 
         cachedWeather = TaktoPrefs.loadWeatherCache(ctx);
 
@@ -579,12 +584,23 @@ public class MetroDashboardView extends ScrollView {
         clockView.setTextSize(Theme.TEXT_HERO);
         clockView.setTypeface(TaktoFont.bold(ctx));
         clockView.setTextColor(Theme.ACCENT);
+        clockView.setSingleLine(true);
         heroCard.addView(clockView);
+
+        heroOuter.addView(heroCard);
+
+        dtgClockView = new TextView(ctx);
+        dtgClockView.setTextSize(18);
+        dtgClockView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        dtgClockView.setTextColor(Theme.ACCENT);
+        dtgClockView.setPadding(0, UiUtils.dpToPx(ctx, 8), 0, 0);
+        dtgClockView.setVisibility(View.GONE);
+        heroOuter.addView(dtgClockView);
 
         LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         heroLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 4));
-        contentLayout.addView(heroCard, heroLp);
+        contentLayout.addView(heroOuter, heroLp);
 
         worldClockView = new TextView(ctx);
         worldClockView.setTextSize(Theme.TEXT_XS);
@@ -1191,14 +1207,18 @@ public class MetroDashboardView extends ScrollView {
         long nowMs = System.currentTimeMillis();
         Date now = new Date(nowMs);
         String mode = TaktoPrefs.getClockMode(getContext());
-        if (clockView != null) {
+        if (clockView != null && dtgClockView != null) {
             if (TaktoPrefs.CLOCK_DTG.equals(mode)) {
-                clockView.setTextSize(17);
-                clockView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-                clockView.setText(TaktoPrefs.formatMilitaryDtg(nowMs, java.time.ZoneId.systemDefault()));
+                clockView.setVisibility(View.GONE);
+                dtgClockView.setVisibility(View.VISIBLE);
+                dtgClockView.setTextColor(Theme.ACCENT);
+                dtgClockView.setText(TaktoPrefs.formatMilitaryDtg(nowMs, java.time.ZoneId.systemDefault()));
             } else {
+                dtgClockView.setVisibility(View.GONE);
+                clockView.setVisibility(View.VISIBLE);
                 clockView.setTextSize(Theme.TEXT_HERO);
                 clockView.setTypeface(TaktoFont.bold(getContext()));
+                clockView.setTextColor(Theme.ACCENT);
                 clockView.setText(timeFormat.format(now));
             }
         }

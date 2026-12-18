@@ -2,6 +2,7 @@ package com.takto.launcher;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.role.RoleManager;
 import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
@@ -10,6 +11,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -68,6 +70,7 @@ public class MainActivity extends Activity {
     private static final int REQUEST_CODE_ONBOARDING = 4204;
     private static final int REQUEST_PICK_APPWIDGET = 4205;
     private static final int REQUEST_CREATE_APPWIDGET = 4206;
+    private static final int REQUEST_CODE_ROLE_HOME = 4207;
     private static final int APPWIDGET_HOST_ID = 1024;
     private String pendingTermuxCommand = null;
     private String appliedThemeSignature = "";
@@ -81,6 +84,7 @@ public class MainActivity extends Activity {
     private InternalThreadView threadView;
     private AppDrawerView drawerView;
     private BottomBarView bottomBar;
+    private TextView defaultHomeBanner;
     private TextView storageWarningBanner;
 
     private int currentPage = 1; // Default: Center Thread
@@ -102,6 +106,23 @@ public class MainActivity extends Activity {
         contentVertical.setBackgroundColor(Color.BLACK);
 
         // 1. Storage Status / SAF Configuration Banner (shown only when unlinked)
+        defaultHomeBanner = new TextView(this);
+        defaultHomeBanner.setTextSize(11);
+        defaultHomeBanner.setTypeface(TaktoFont.bold(this));
+        defaultHomeBanner.setGravity(Gravity.CENTER);
+        defaultHomeBanner.setPadding(UiUtils.dpToPx(this, 12), UiUtils.dpToPx(this, 24), UiUtils.dpToPx(this, 12), UiUtils.dpToPx(this, 8));
+        defaultHomeBanner.setText("SET TAKTO AS DEFAULT HOME LAUNCHER →");
+        defaultHomeBanner.setBackgroundColor(Theme.CARD);
+        defaultHomeBanner.setTextColor(Theme.ACCENT);
+        defaultHomeBanner.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                requestDefaultHomeRole();
+            }
+        });
+        contentVertical.addView(defaultHomeBanner, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         storageWarningBanner = new TextView(this);
         storageWarningBanner.setTextSize(11);
         storageWarningBanner.setTypeface(TaktoFont.bold(this));
@@ -139,6 +160,23 @@ public class MainActivity extends Activity {
         bottomParams.gravity = Gravity.BOTTOM;
         rootLayout.addView(bottomBar, bottomParams);
 
+        metroView.setClipToPadding(false);
+        threadView.setClipToPadding(false);
+        drawerView.setClipToPadding(false);
+        bottomBar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                int barHeight = bottom - top;
+                if (barHeight > 0) {
+                    int pad = barHeight + UiUtils.dpToPx(MainActivity.this, 12);
+                    metroView.setPadding(0, 0, 0, pad);
+                    threadView.setPadding(0, 0, 0, pad);
+                    drawerView.setPadding(0, 0, 0, pad);
+                }
+            }
+        });
+
         setContentView(rootLayout);
 
         wireEventListeners();
@@ -152,6 +190,7 @@ public class MainActivity extends Activity {
         });
 
         refreshAllViews();
+        checkDefaultHomeStatus();
         checkStorageAccess();
         metroView.refreshWidgets(appWidgetManager, appWidgetHost);
 
@@ -219,6 +258,47 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void checkDefaultHomeStatus() {
+        if (defaultHomeBanner == null) return;
+        boolean held = isDefaultHomeLauncher();
+        defaultHomeBanner.setVisibility(held ? View.GONE : View.VISIBLE);
+    }
+
+    private boolean isDefaultHomeLauncher() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                RoleManager rm = getSystemService(RoleManager.class);
+                if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                    return rm.isRoleHeld(RoleManager.ROLE_HOME);
+                }
+            }
+            Intent homeIntent = new Intent(Intent.ACTION_MAIN);
+            homeIntent.addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo ri = getPackageManager().resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY);
+            return ri != null && ri.activityInfo != null && getPackageName().equals(ri.activityInfo.packageName);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void requestDefaultHomeRole() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                RoleManager rm = getSystemService(RoleManager.class);
+                if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), REQUEST_CODE_ROLE_HOME);
+                    return;
+                }
+            }
+            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     private void checkStorageAccess() {
         LogseqSync.StorageStatus status = LogseqSync.getStorageStatus(this);
         if (status == LogseqSync.StorageStatus.APP_PRIVATE_FALLBACK) {
@@ -262,6 +342,9 @@ public class MainActivity extends Activity {
             }
         } else if (requestCode == REQUEST_CODE_ONBOARDING) {
             applyThemeAndWallpaperWindow();
+            checkDefaultHomeStatus();
+        } else if (requestCode == REQUEST_CODE_ROLE_HOME) {
+            checkDefaultHomeStatus();
         } else if (requestCode == REQUEST_CODE_SETTINGS) {
             applyThemeAndWallpaperWindow();
             if (resultCode == RESULT_OK && data != null) {

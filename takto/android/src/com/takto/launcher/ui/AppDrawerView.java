@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherApps;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ShortcutInfo;
@@ -25,8 +26,11 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.LruCache;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -52,7 +56,7 @@ import java.util.Map;
  * with ApplicationInfo.category grouping, UsageStatsManager minutes,
  * API 33+ AdaptiveIconDrawable monochrome tinting, and LauncherApps shortcuts.
  */
-public class AppDrawerView extends ScrollView {
+public class AppDrawerView extends FrameLayout {
 
     public interface OnAppPinChangeListener {
         void onPinnedAppsChanged();
@@ -67,6 +71,7 @@ public class AppDrawerView extends ScrollView {
         public String packageName;
         public String category;
         public long usageMinutes;
+        public boolean isNew;
     }
 
     private OnAppPinChangeListener pinChangeListener;
@@ -80,9 +85,17 @@ public class AppDrawerView extends ScrollView {
     private String topUsedPackage = "";
     private long maxUsageMins = 0L;
 
+    private ScrollView scrollView;
     private LinearLayout rootContainer;
     private TextView usageBanner;
+    private TextView modeToggleBtn;
     private LinearLayout categoriesContainer;
+    private LinearLayout scrubberView;
+    private TextView letterBubble;
+    private boolean azMode;
+    private final Map<String, View> azSectionHeaders = new LinkedHashMap<>();
+    private final List<String> azSectionKeys = new ArrayList<>();
+    private String lastScrubbedKey = "";
     private BroadcastReceiver packageReceiver;
 
     public AppDrawerView(Context context) {
@@ -91,7 +104,31 @@ public class AppDrawerView extends ScrollView {
         cm.setSaturation(0f);
         this.monoFilter = new ColorMatrixColorFilter(cm);
         this.monochromeIcons = TaktoPrefs.isMonochromeIcons(context);
+        this.azMode = TaktoPrefs.isAzDrawerMode(context);
         init();
+    }
+
+    @Override
+    public void setClipToPadding(boolean clipToPadding) {
+        if (scrollView != null) {
+            scrollView.setClipToPadding(clipToPadding);
+        } else {
+            super.setClipToPadding(clipToPadding);
+        }
+    }
+
+    @Override
+    public void setPadding(int left, int top, int right, int bottom) {
+        if (scrollView != null) {
+            scrollView.setPadding(left, top, right, bottom);
+        } else {
+            super.setPadding(left, top, right, bottom);
+        }
+    }
+
+    @Override
+    public boolean canScrollVertically(int direction) {
+        return scrollView != null && scrollView.canScrollVertically(direction);
     }
 
     public void setOnAppPinChangeListener(OnAppPinChangeListener listener) {
@@ -103,18 +140,52 @@ public class AppDrawerView extends ScrollView {
     }
 
     private void init() {
-        Context ctx = getContext();
-        setBackgroundColor(Theme.BLACK);
-        setVerticalScrollBarEnabled(false);
+        final Context ctx = getContext();
+        setBackgroundColor(Theme.BG);
+
+        scrollView = new ScrollView(ctx);
+        scrollView.setVerticalScrollBarEnabled(false);
 
         rootContainer = new LinearLayout(ctx);
         rootContainer.setOrientation(LinearLayout.VERTICAL);
         rootContainer.setPadding(
                 UiUtils.dpToPx(ctx, 16),
                 UiUtils.dpToPx(ctx, 36),
-                UiUtils.dpToPx(ctx, 16),
+                UiUtils.dpToPx(ctx, 22),
                 UiUtils.dpToPx(ctx, 110));
         UiUtils.enableSmoothLayout(rootContainer);
+
+        LinearLayout headerBar = new LinearLayout(ctx);
+        headerBar.setOrientation(LinearLayout.HORIZONTAL);
+        headerBar.setGravity(Gravity.CENTER_VERTICAL);
+        headerBar.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 10));
+
+        TextView drawerTitle = new TextView(ctx);
+        drawerTitle.setText("Apps");
+        drawerTitle.setTextSize(Theme.TEXT_XL);
+        drawerTitle.setTypeface(TaktoFont.bold(ctx));
+        drawerTitle.setTextColor(Theme.WHITE);
+        headerBar.addView(drawerTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        modeToggleBtn = new TextView(ctx);
+        modeToggleBtn.setText(azMode ? "A–Z" : "CAT");
+        modeToggleBtn.setTextSize(Theme.TEXT_XS);
+        modeToggleBtn.setTypeface(TaktoFont.bold(ctx));
+        modeToggleBtn.setTextColor(Theme.BLACK);
+        modeToggleBtn.setBackground(Theme.accentCard(ctx, Theme.RADIUS_PILL));
+        modeToggleBtn.setPadding(UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 12), UiUtils.dpToPx(ctx, 5));
+        modeToggleBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                azMode = !azMode;
+                TaktoPrefs.setAzDrawerMode(ctx, azMode);
+                modeToggleBtn.setText(azMode ? "A–Z" : "CAT");
+                scrollView.scrollTo(0, 0);
+                renderCategories();
+            }
+        });
+        headerBar.addView(modeToggleBtn);
+        rootContainer.addView(headerBar);
 
         usageBanner = new TextView(ctx);
         usageBanner.setText("Tap to enable Usage Access for app minutes");
@@ -145,10 +216,65 @@ public class AppDrawerView extends ScrollView {
         UiUtils.enableSmoothLayout(categoriesContainer);
         rootContainer.addView(categoriesContainer);
 
-        addView(rootContainer);
+        scrollView.addView(rootContainer);
+        addView(scrollView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        scrubberView = new LinearLayout(ctx);
+        scrubberView.setOrientation(LinearLayout.VERTICAL);
+        scrubberView.setGravity(Gravity.CENTER);
+        scrubberView.setPadding(UiUtils.dpToPx(ctx, 4), UiUtils.dpToPx(ctx, 8), UiUtils.dpToPx(ctx, 4), UiUtils.dpToPx(ctx, 8));
+        FrameLayout.LayoutParams scrubLp = new FrameLayout.LayoutParams(
+                UiUtils.dpToPx(ctx, 22), ViewGroup.LayoutParams.WRAP_CONTENT);
+        scrubLp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+        scrubLp.setMargins(0, 0, UiUtils.dpToPx(ctx, 2), UiUtils.dpToPx(ctx, 40));
+        scrubberView.setOnTouchListener(new OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                return handleScrubTouch(event);
+            }
+        });
+        addView(scrubberView, scrubLp);
+
+        letterBubble = new TextView(ctx);
+        letterBubble.setTextSize(26);
+        letterBubble.setTypeface(TaktoFont.bold(ctx));
+        letterBubble.setTextColor(Theme.BLACK);
+        letterBubble.setGravity(Gravity.CENTER);
+        letterBubble.setBackground(Theme.circle(Theme.ACCENT));
+        letterBubble.setVisibility(View.GONE);
+        int bSize = UiUtils.dpToPx(ctx, 56);
+        FrameLayout.LayoutParams bLp = new FrameLayout.LayoutParams(bSize, bSize);
+        bLp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+        bLp.setMargins(0, 0, UiUtils.dpToPx(ctx, 40), UiUtils.dpToPx(ctx, 40));
+        addView(letterBubble, bLp);
 
         reloadApps();
         registerPackageReceiver();
+    }
+
+    private boolean handleScrubTouch(MotionEvent event) {
+        if (azSectionKeys.isEmpty() || scrubberView.getHeight() <= 0) return false;
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            letterBubble.setVisibility(View.GONE);
+            lastScrubbedKey = "";
+            return true;
+        }
+        float ratio = Math.max(0f, Math.min(0.999f, event.getY() / (float) scrubberView.getHeight()));
+        int idx = Math.min(azSectionKeys.size() - 1, (int) (ratio * azSectionKeys.size()));
+        String key = azSectionKeys.get(idx);
+        if (!key.equals(lastScrubbedKey)) {
+            lastScrubbedKey = key;
+            scrubberView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            letterBubble.setText(key);
+            letterBubble.setVisibility(View.VISIBLE);
+            View target = azSectionHeaders.get(key);
+            if (target != null) {
+                scrollView.scrollTo(0, target.getTop());
+            }
+        }
+        return true;
     }
 
     public void reloadApps() {
@@ -175,6 +301,12 @@ public class AppDrawerView extends ScrollView {
                     entry.category = resolveCategory(info.activityInfo.applicationInfo);
                     Long mins = usageMinsMap.get(pkg);
                     entry.usageMinutes = mins != null ? mins : 0L;
+                    try {
+                        PackageInfo pi = pm.getPackageInfo(pkg, 0);
+                        entry.isNew = (System.currentTimeMillis() - pi.firstInstallTime) <= 48L * 3600L * 1000L;
+                    } catch (Exception ignored) {
+                        entry.isNew = false;
+                    }
                     loaded.add(entry);
                 }
 
@@ -235,7 +367,7 @@ public class AppDrawerView extends ScrollView {
         }
     }
 
-    private static Map<String, Long> queryTodayUsageMinutes(Context ctx) {
+    public static Map<String, Long> queryTodayUsageMinutes(Context ctx) {
         Map<String, Long> map = new HashMap<>();
         try {
             UsageStatsManager usm = (UsageStatsManager) ctx.getSystemService(Context.USAGE_STATS_SERVICE);
@@ -329,6 +461,7 @@ public class AppDrawerView extends ScrollView {
         }
 
         if (!currentQuery.isEmpty()) {
+            scrubberView.setVisibility(View.GONE);
             List<AppEntry> matches = new ArrayList<>();
             for (AppEntry app : visibleApps) {
                 if (app.label.toLowerCase(Locale.US).contains(currentQuery)
@@ -336,9 +469,15 @@ public class AppDrawerView extends ScrollView {
                     matches.add(app);
                 }
             }
-            addCategorySection(ctx, "Search results", matches, false);
+            addCategorySection(ctx, "Search results", matches, false, 4);
             return;
         }
+
+        if (azMode) {
+            renderAzGrid(ctx, visibleApps);
+            return;
+        }
+        scrubberView.setVisibility(View.GONE);
 
         Map<String, List<AppEntry>> grouped = new LinkedHashMap<>();
         List<AppEntry> favorites = new ArrayList<>();
@@ -404,7 +543,7 @@ public class AppDrawerView extends ScrollView {
                     public void onClick(View v) {
                         View target = sectionHeaders.get(key);
                         if (target != null) {
-                            smoothScrollTo(0, target.getTop());
+                            scrollView.smoothScrollTo(0, target.getTop());
                         }
                     }
                 });
@@ -414,13 +553,59 @@ public class AppDrawerView extends ScrollView {
             categoriesContainer.addView(jumpScroll);
 
             for (Map.Entry<String, List<AppEntry>> sec : grouped.entrySet()) {
-                View header = addCategorySection(ctx, sec.getKey(), sec.getValue(), true);
+                View header = addCategorySection(ctx, sec.getKey(), sec.getValue(), true, 4);
                 sectionHeaders.put(sec.getKey(), header);
             }
         }
     }
 
-    private View addCategorySection(final Context ctx, final String title, List<AppEntry> apps, boolean collapsible) {
+    private void renderAzGrid(Context ctx, List<AppEntry> visibleApps) {
+        azSectionHeaders.clear();
+        azSectionKeys.clear();
+        scrubberView.removeAllViews();
+
+        Map<String, List<AppEntry>> azMap = new LinkedHashMap<>();
+        List<AppEntry> favs = new ArrayList<>();
+        for (AppEntry app : visibleApps) {
+            if (TaktoPrefs.isPinned(ctx, app.packageName)) {
+                favs.add(app);
+            }
+        }
+        if (!favs.isEmpty()) {
+            azMap.put("*", favs);
+        }
+
+        for (AppEntry app : visibleApps) {
+            String lbl = app.label != null ? app.label.trim() : "";
+            char c = lbl.isEmpty() ? '#' : Character.toUpperCase(lbl.charAt(0));
+            String key = (c >= 'A' && c <= 'Z') ? String.valueOf(c) : "#";
+            List<AppEntry> bucket = azMap.get(key);
+            if (bucket == null) {
+                bucket = new ArrayList<>();
+                azMap.put(key, bucket);
+            }
+            bucket.add(app);
+        }
+
+        for (Map.Entry<String, List<AppEntry>> sec : azMap.entrySet()) {
+            String key = sec.getKey();
+            View header = addCategorySection(ctx, key, sec.getValue(), false, 5);
+            azSectionHeaders.put(key, header);
+            azSectionKeys.add(key);
+
+            TextView idxTv = new TextView(ctx);
+            idxTv.setText(key);
+            idxTv.setTextSize(9);
+            idxTv.setTypeface(TaktoFont.bold(ctx));
+            idxTv.setTextColor("*".equals(key) ? Theme.ACCENT : Theme.MUTED);
+            idxTv.setGravity(Gravity.CENTER);
+            idxTv.setPadding(0, UiUtils.dpToPx(ctx, 1), 0, UiUtils.dpToPx(ctx, 1));
+            scrubberView.addView(idxTv);
+        }
+        scrubberView.setVisibility(azSectionKeys.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private View addCategorySection(final Context ctx, final String title, List<AppEntry> apps, boolean collapsible, int cols) {
         long totalMins = 0;
         for (AppEntry a : apps) totalMins += a.usageMinutes;
 
@@ -461,18 +646,18 @@ public class AppDrawerView extends ScrollView {
         }
 
         int gap = UiUtils.dpToPx(ctx, 8);
-        for (int i = 0; i < apps.size(); i += 4) {
+        for (int i = 0; i < apps.size(); i += cols) {
             LinearLayout row = new LinearLayout(ctx);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setWeightSum(4.0f);
+            row.setWeightSum((float) cols);
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rowLp.setMargins(0, 0, 0, gap);
 
-            for (int col = 0; col < 4; col++) {
+            for (int col = 0; col < cols; col++) {
                 LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-                if (col < 3) cellLp.setMargins(0, 0, gap, 0);
+                if (col < cols - 1) cellLp.setMargins(0, 0, gap, 0);
 
                 if (i + col < apps.size()) {
                     row.addView(createAppTile(ctx, apps.get(i + col)), cellLp);
@@ -552,6 +737,20 @@ public class AppDrawerView extends ScrollView {
         label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
         tile.addView(label);
+
+        if (app.isNew) {
+            TextView newBadge = new TextView(ctx);
+            newBadge.setText("NEW");
+            newBadge.setTextSize(8);
+            newBadge.setTypeface(TaktoFont.bold(ctx));
+            newBadge.setTextColor(isTopApp ? Theme.ACCENT : Theme.BLACK);
+            newBadge.setBackground(UiUtils.flatCard(ctx, isTopApp ? Theme.BLACK : Theme.ACCENT, 6f));
+            newBadge.setPadding(UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 1), UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 1));
+            LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            nLp.setMargins(0, UiUtils.dpToPx(ctx, 2), 0, 0);
+            tile.addView(newBadge, nLp);
+        }
 
         String minsStr = formatMinutes(app.usageMinutes);
         Integer unread = notifCounts.get(app.packageName);
