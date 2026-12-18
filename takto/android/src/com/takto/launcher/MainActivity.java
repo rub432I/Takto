@@ -570,7 +570,7 @@ public class MainActivity extends Activity {
             @Override
             public void onSwipeUp() {
                 if (currentPage == 1 && azDrawerOverlay != null) {
-                    azDrawerOverlay.setVisibility(View.VISIBLE);
+                    openAzDrawerOverlay();
                 }
             }
         });
@@ -667,17 +667,16 @@ public class MainActivity extends Activity {
         AppDrawerView.OnDrawerNavListener navListener = new AppDrawerView.OnDrawerNavListener() {
             @Override
             public void onOpenAzDrawer() {
-                if (azDrawerOverlay != null) azDrawerOverlay.setVisibility(View.VISIBLE);
+                openAzDrawerOverlay();
             }
 
             @Override
             public void onCloseAzDrawer() {
-                if (azDrawerOverlay != null) azDrawerOverlay.setVisibility(View.GONE);
+                closeAzDrawerOverlay();
             }
 
             @Override
             public void onOpenStream() {
-                if (threadView != null) threadView.setVisibility(View.VISIBLE);
             }
         };
         drawerView.setOnDrawerNavListener(navListener);
@@ -836,8 +835,8 @@ public class MainActivity extends Activity {
 
             @Override
             public void onSwipeUpFromBar() {
-                if (currentPage == 1 && azDrawerOverlay != null) {
-                    azDrawerOverlay.setVisibility(View.VISIBLE);
+                if (currentPage == 1) {
+                    openAzDrawerOverlay();
                 }
             }
         });
@@ -1205,6 +1204,7 @@ public class MainActivity extends Activity {
     private void showMetroTilesDialog() {
         final String[] keys = new String[]{
                 TaktoPrefs.TILE_DEVICE,
+                TaktoPrefs.TILE_WELLBEING,
                 TaktoPrefs.TILE_NOTIFICATIONS,
                 TaktoPrefs.TILE_QUICK_LAUNCH,
                 TaktoPrefs.TILE_TERMINAL,
@@ -1214,6 +1214,7 @@ public class MainActivity extends Activity {
         };
         final String[] labels = new String[]{
                 "Device Status & Torch",
+                "Digital Wellbeing",
                 "Notifications",
                 "Quick Launch",
                 "Terminal & Agent",
@@ -1421,11 +1422,29 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void openAzDrawerOverlay() {
+        if (azDrawerOverlay != null) {
+            azDrawerOverlay.setVisibility(View.VISIBLE);
+        }
+        if (pager != null) {
+            pager.setVisibility(View.GONE);
+        }
+    }
+
+    private void closeAzDrawerOverlay() {
+        if (azDrawerOverlay != null) {
+            azDrawerOverlay.setVisibility(View.GONE);
+        }
+        if (pager != null) {
+            pager.setVisibility(View.VISIBLE);
+        }
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (azDrawerOverlay != null) azDrawerOverlay.setVisibility(View.GONE);
+        closeAzDrawerOverlay();
         if (searchOverlay != null) searchOverlay.setVisibility(View.GONE);
         if (pillMenu != null) pillMenu.dismiss();
         if (appSheetView != null) appSheetView.setVisibility(View.GONE);
@@ -1515,10 +1534,10 @@ public class MainActivity extends Activity {
     private void startAppPackage(String pkg) {
         Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
         if (intent != null) {
-            String q = bottomBar != null && bottomBar.hasInput() ? "" : null;
             startActivity(intent);
             bottomBar.clearInput();
             drawerView.filter("");
+            closeAzDrawerOverlay();
             if (searchOverlay != null) searchOverlay.setVisibility(View.GONE);
         }
     }
@@ -1649,7 +1668,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (azDrawerOverlay != null && azDrawerOverlay.getVisibility() == View.VISIBLE) {
-            azDrawerOverlay.setVisibility(View.GONE);
+            closeAzDrawerOverlay();
             return;
         }
         if (bottomBar != null && bottomBar.hasInput()) {

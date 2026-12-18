@@ -39,6 +39,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import com.takto.launcher.service.TaktoNotificationService;
 import com.takto.launcher.util.AppExecutors;
+import com.takto.launcher.util.IconPackManager;
 import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
 import com.takto.launcher.util.UiUtils;
@@ -103,6 +104,7 @@ public class AppDrawerView extends FrameLayout {
 
     private ScrollView scrollView;
     private LinearLayout rootContainer;
+    private LinearLayout headerBar;
     private TextView usageBanner;
     private TextView modeToggleBtn;
     private LinearLayout categoriesContainer;
@@ -172,6 +174,9 @@ public class AppDrawerView extends FrameLayout {
         if (modeToggleBtn != null) {
             modeToggleBtn.setText(fixedAz ? "↓ Home" : "A–Z ↑");
         }
+        if (headerBar != null) {
+            headerBar.setVisibility(fixedAz ? View.VISIBLE : View.GONE);
+        }
         if (streamBtn != null) {
             streamBtn.setVisibility(View.GONE);
         }
@@ -188,8 +193,9 @@ public class AppDrawerView extends FrameLayout {
 
     private void init() {
         final Context ctx = getContext();
-        setBackgroundColor(Theme.BG);
+        setBackgroundColor(Theme.BG == android.graphics.Color.TRANSPARENT ? Theme.BLACK : Theme.BG);
         setClickable(true);
+        setFocusable(true);
 
         scrollView = new ScrollView(ctx);
         scrollView.setVerticalScrollBarEnabled(false);
@@ -203,10 +209,11 @@ public class AppDrawerView extends FrameLayout {
                 UiUtils.dpToPx(ctx, 110));
         UiUtils.enableSmoothLayout(rootContainer);
 
-        LinearLayout headerBar = new LinearLayout(ctx);
+        headerBar = new LinearLayout(ctx);
         headerBar.setOrientation(LinearLayout.HORIZONTAL);
         headerBar.setGravity(Gravity.CENTER_VERTICAL);
         headerBar.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 10));
+        headerBar.setVisibility(fixedAzMode ? View.VISIBLE : View.GONE);
 
         drawerTitleView = new TextView(ctx);
         drawerTitleView.setText(fixedAzMode ? "All Apps" : "Home");
@@ -483,6 +490,7 @@ public class AppDrawerView extends FrameLayout {
     }
 
     public void refreshFromPrefs() {
+        iconCache.evictAll();
         renderCategories();
     }
 
@@ -594,73 +602,125 @@ public class AppDrawerView extends FrameLayout {
                 mostUsed.add(app);
             }
         }
-        if (!favorites.isEmpty()) {
-            grouped.put("Favorites", favorites);
-        }
-        if (!mostUsed.isEmpty()) {
-            Collections.sort(mostUsed, new Comparator<AppEntry>() {
-                @Override
-                public int compare(AppEntry a, AppEntry b) {
-                    return Long.compare(b.usageMinutes, a.usageMinutes);
-                }
-            });
-            grouped.put("Most used", mostUsed.subList(0, Math.min(8, mostUsed.size())));
-        }
-
-        String[] order = new String[]{"Essentials", "Productivity", "Social", "Media", "Games", "Other"};
-        for (String cat : order) {
+        List<TaktoPrefs.CustomDrawerConfig> customDrawers = TaktoPrefs.getCustomDrawers(ctx);
+        for (final TaktoPrefs.CustomDrawerConfig cfg : customDrawers) {
             List<AppEntry> items = new ArrayList<>();
-            for (AppEntry app : visibleApps) {
-                String override = TaktoPrefs.getAppCategoryOverride(ctx, app.packageName);
-                String effectiveCat = override != null ? override : app.category;
-                // On Home (!fixedAzMode), only show curated drawers: Essentials + user-customized overrides.
-                if (cat.equals(effectiveCat) && ("Essentials".equals(cat) || override != null)) {
-                    items.add(app);
+            if ("Favorites".equals(cfg.id)) {
+                items.addAll(favorites);
+            } else if ("Most used".equals(cfg.id)) {
+                if (!mostUsed.isEmpty()) {
+                    Collections.sort(mostUsed, new Comparator<AppEntry>() {
+                        @Override
+                        public int compare(AppEntry a, AppEntry b) {
+                            return Long.compare(b.usageMinutes, a.usageMinutes);
+                        }
+                    });
+                    items.addAll(mostUsed.subList(0, Math.min(8, mostUsed.size())));
+                }
+            } else {
+                for (AppEntry app : visibleApps) {
+                    String override = TaktoPrefs.getAppCategoryOverride(ctx, app.packageName);
+                    String effectiveCat = override != null ? override : app.category;
+                    if (cfg.id.equals(effectiveCat) && ("Essentials".equals(cfg.id) || override != null)) {
+                        items.add(app);
+                    }
                 }
             }
             if (!items.isEmpty()) {
-                grouped.put(cat, items);
-            }
-        }
-
-        if (!grouped.isEmpty()) {
-            HorizontalScrollView jumpScroll = new HorizontalScrollView(ctx);
-            jumpScroll.setHorizontalScrollBarEnabled(false);
-            LinearLayout jumpRow = new LinearLayout(ctx);
-            jumpRow.setOrientation(LinearLayout.HORIZONTAL);
-            jumpRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
-            final Map<String, View> sectionHeaders = new LinkedHashMap<>();
-            for (final String key : grouped.keySet()) {
-                TextView pill = new TextView(ctx);
-                pill.setText(key);
-                pill.setTextSize(Theme.TEXT_XS);
-                pill.setTypeface(TaktoFont.medium(ctx));
-                pill.setTextColor(Theme.WHITE);
-                pill.setBackground(Theme.pill(ctx, false));
-                pill.setPadding(UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 10), UiUtils.dpToPx(ctx, 5));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.setMargins(0, 0, UiUtils.dpToPx(ctx, 6), 0);
-                pill.setLayoutParams(lp);
-                pill.setOnClickListener(new OnClickListener() {
+                View header = addCategorySection(ctx, cfg.name, cfg.id, cfg.colorHex, items, true, 4);
+                header.setOnLongClickListener(new OnLongClickListener() {
                     @Override
-                    public void onClick(View v) {
-                        View target = sectionHeaders.get(key);
-                        if (target != null) {
-                            scrollView.smoothScrollTo(0, target.getTop());
-                        }
+                    public boolean onLongClick(View v) {
+                        showCustomizeDrawerDialog(cfg);
+                        return true;
                     }
                 });
-                jumpRow.addView(pill);
-            }
-            jumpScroll.addView(jumpRow);
-            categoriesContainer.addView(jumpScroll);
-
-            for (Map.Entry<String, List<AppEntry>> sec : grouped.entrySet()) {
-                View header = addCategorySection(ctx, sec.getKey(), sec.getValue(), true, 4);
-                sectionHeaders.put(sec.getKey(), header);
             }
         }
+    }
+
+    private void showCustomizeDrawerDialog(final TaktoPrefs.CustomDrawerConfig cfg) {
+        final Context ctx = getContext();
+        String[] actions = new String[]{"Rename Drawer", "Change Color", "Move Up", "Move Down", "Add Custom Drawer"};
+        new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Customize // " + cfg.name)
+                .setItems(actions, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        final List<TaktoPrefs.CustomDrawerConfig> list = TaktoPrefs.getCustomDrawers(ctx);
+                        int idx = -1;
+                        for (int i = 0; i < list.size(); i++) {
+                            if (list.get(i).id.equals(cfg.id)) { idx = i; break; }
+                        }
+                        if (which == 0 && idx >= 0) {
+                            final android.widget.EditText et = new android.widget.EditText(ctx);
+                            et.setText(cfg.name);
+                            et.setTextColor(android.graphics.Color.WHITE);
+                            final int fIdx = idx;
+                            new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                                    .setTitle("Rename Drawer")
+                                    .setView(et)
+                                    .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                                        @Override
+                                        public void onClick(DialogInterface d, int w) {
+                                            String n = et.getText().toString().trim();
+                                            if (!n.isEmpty()) {
+                                                list.get(fIdx).name = n;
+                                                TaktoPrefs.saveCustomDrawers(ctx, list);
+                                                renderCategories();
+                                            }
+                                        }
+                                    })
+                                    .setNegativeButton("Cancel", null)
+                                    .show();
+                        } else if (which == 1 && idx >= 0) {
+                            final String[] colorNames = new String[]{"White", "Accent", "Cyan", "Emerald", "Coral"};
+                            final String[] colorHexes = new String[]{"#FFFFFF", "#E8EE00", "#00E5FF", "#00E676", "#FF5252"};
+                            final int fIdx = idx;
+                            new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                                    .setTitle("Drawer Color")
+                                    .setItems(colorNames, new DialogInterface.OnClickListener() {
+                                        @Override
+                                        public void onClick(DialogInterface d, int w) {
+                                            list.get(fIdx).colorHex = colorHexes[w];
+                                            TaktoPrefs.saveCustomDrawers(ctx, list);
+                                            renderCategories();
+                                        }
+                                    })
+                                    .show();
+                        } else if (which == 2 && idx > 0) {
+                            Collections.swap(list, idx, idx - 1);
+                            TaktoPrefs.saveCustomDrawers(ctx, list);
+                            renderCategories();
+                        } else if (which == 3 && idx >= 0 && idx < list.size() - 1) {
+                            Collections.swap(list, idx, idx + 1);
+                            TaktoPrefs.saveCustomDrawers(ctx, list);
+                            renderCategories();
+                        } else if (which == 4) {
+                            final android.widget.EditText et = new android.widget.EditText(ctx);
+                            et.setHint("New drawer name");
+                            et.setTextColor(android.graphics.Color.WHITE);
+                            et.setHintTextColor(android.graphics.Color.GRAY);
+                            new AlertDialog.Builder(ctx, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                                    .setTitle("Add Custom Drawer")
+                                    .setView(et)
+                                    .setPositiveButton("Add", new DialogInterface.OnClickListener() {
+                                        @Override
+                                        public void onClick(DialogInterface d, int w) {
+                                            String n = et.getText().toString().trim();
+                                            if (!n.isEmpty()) {
+                                                list.add(new TaktoPrefs.CustomDrawerConfig(n, n, "#FFFFFF"));
+                                                TaktoPrefs.saveCustomDrawers(ctx, list);
+                                                renderCategories();
+                                            }
+                                        }
+                                    })
+                                    .setNegativeButton("Cancel", null)
+                                    .show();
+                        }
+                    }
+                })
+                .show();
     }
 
     private void renderAzGrid(Context ctx, List<AppEntry> visibleApps) {
@@ -773,6 +833,10 @@ public class AppDrawerView extends FrameLayout {
     }
 
     private View addCategorySection(final Context ctx, final String title, List<AppEntry> apps, boolean collapsible, int cols) {
+        return addCategorySection(ctx, title, title, "#FFFFFF", apps, collapsible, cols);
+    }
+
+    private View addCategorySection(final Context ctx, final String title, final String collapseKey, String colorHex, List<AppEntry> apps, boolean collapsible, int cols) {
         long totalMins = 0;
         for (AppEntry a : apps) totalMins += a.usageMinutes;
 
@@ -787,7 +851,11 @@ public class AppDrawerView extends FrameLayout {
         titleTv.setText(title);
         titleTv.setTextSize(Theme.TEXT_LG);
         titleTv.setTypeface(TaktoFont.bold(ctx));
-        titleTv.setTextColor(Theme.WHITE);
+        try {
+            titleTv.setTextColor(android.graphics.Color.parseColor(colorHex != null ? colorHex : "#FFFFFF"));
+        } catch (Exception e) {
+            titleTv.setTextColor(Theme.WHITE);
+        }
         headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         String rightStr = totalMins > 0 ? formatMinutes(totalMins) : (apps.size() + " apps");
@@ -800,14 +868,14 @@ public class AppDrawerView extends FrameLayout {
 
         final LinearLayout gridHolder = new LinearLayout(ctx);
         gridHolder.setOrientation(LinearLayout.VERTICAL);
-        boolean collapsed = collapsible && TaktoPrefs.isCategoryCollapsed(ctx, title);
+        boolean collapsed = collapsible && TaktoPrefs.isCategoryCollapsed(ctx, collapseKey);
         gridHolder.setVisibility(collapsed ? View.GONE : View.VISIBLE);
 
         if (collapsible) {
             headerRow.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    boolean nowCollapsed = TaktoPrefs.toggleCategoryCollapsed(ctx, title);
+                    boolean nowCollapsed = TaktoPrefs.toggleCategoryCollapsed(ctx, collapseKey);
                     gridHolder.setVisibility(nowCollapsed ? View.GONE : View.VISIBLE);
                 }
             });
@@ -881,7 +949,7 @@ public class AppDrawerView extends FrameLayout {
                 @Override
                 public void run() {
                     try {
-                        final Drawable raw = ctx.getPackageManager().getApplicationIcon(app.packageName);
+                        final Drawable raw = IconPackManager.loadAppIcon(ctx, app.packageName);
                         iconCache.put(app.packageName, raw);
                         AppExecutors.getInstance().mainThread().execute(new Runnable() {
                             @Override

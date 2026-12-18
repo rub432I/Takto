@@ -3,6 +3,7 @@ package com.takto.launcher;
 import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.db.TaktoDbHelper;
 import com.takto.launcher.ui.TaktoPager;
+import com.takto.launcher.util.IconPackManager;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.MathEvaluator;
 import com.takto.launcher.util.TaktoPrefs;
@@ -44,6 +45,7 @@ public class TaktoEngineTest {
         testTermuxBridge();
         testDtgAndWorldClock();
         testWeatherFormatting();
+        testIconPackParsing();
 
         System.out.println("=================================================================");
         System.out.println("TEST RESULTS: " + testsPassed + " / " + testsRun + " PASSED (0 FAILURES)");
@@ -450,6 +452,15 @@ public class TaktoEngineTest {
                 "Dhaka", 26.4, 27.0, 62, 11.2, 0, 44, 12.1, 6.5, "2026-12-18T06:35", "2026-12-18T17:15", 1000L);
         assertEquals("26°C · Clear", WeatherService.formatHeroPrimary(sample), "Weather: hero primary");
         assertEquals("AQI 44 (Good) · HUM 62% · 11 km/h", WeatherService.formatHeroMeta(sample), "Weather: hero meta");
+    }
+
+    private static void testIconPackParsing() {
+        assertEquals("com.whatsapp",
+                IconPackManager.extractPackageFromComponent("ComponentInfo{com.whatsapp/com.whatsapp.Main}"),
+                "IconPack: extract package from ComponentInfo");
+        assertEquals("null",
+                String.valueOf(IconPackManager.extractPackageFromComponent("invalid")),
+                "IconPack: invalid component returns null");
     }
 
     private static List<String> readLines(File file) throws Exception {

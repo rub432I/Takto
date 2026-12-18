@@ -15,6 +15,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.takto.launcher.service.TaktoNotificationService;
+import com.takto.launcher.util.IconPackManager;
 import com.takto.launcher.util.LogseqSync;
 import com.takto.launcher.util.TaktoFont;
 import com.takto.launcher.util.TaktoPrefs;
@@ -138,6 +139,14 @@ public class SettingsActivity extends Activity {
             public void onClick(View v) {
                 TaktoPrefs.setMonochromeIcons(SettingsActivity.this, !mono);
                 renderSettings();
+            }
+        });
+
+        String curPack = TaktoPrefs.getIconPack(this);
+        addRow("Third-Party Icon Pack", curPack.isEmpty() ? "System Default" : curPack, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showIconPackPicker();
             }
         });
 
@@ -341,6 +350,27 @@ public class SettingsActivity extends Activity {
                     public void onClick(DialogInterface dialog, int which) {
                         TaktoPrefs.setSurfaceThemeIndex(SettingsActivity.this, which);
                         TaktoPrefs.setAccentColor(SettingsActivity.this, TaktoPrefs.SURFACE_ACCENTS[which]);
+                        renderSettings();
+                    }
+                })
+                .show();
+    }
+
+    private void showIconPackPicker() {
+        final java.util.List<IconPackManager.PackInfo> packs = IconPackManager.getInstalledIconPacks(this);
+        final String[] names = new String[packs.size() + 1];
+        names[0] = "System Default";
+        for (int i = 0; i < packs.size(); i++) {
+            names[i + 1] = packs.get(i).label + " (" + packs.get(i).packageName + ")";
+        }
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Select Icon Pack")
+                .setItems(names, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String pkg = which == 0 ? "" : packs.get(which - 1).packageName;
+                        TaktoPrefs.setIconPack(SettingsActivity.this, pkg);
+                        IconPackManager.invalidateCache();
                         renderSettings();
                     }
                 })

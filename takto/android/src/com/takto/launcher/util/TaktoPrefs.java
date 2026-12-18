@@ -32,6 +32,7 @@ public class TaktoPrefs {
     private static final String KEY_CLOCK_MODE = "clock_mode";
     private static final String KEY_PINNED_APPS = "pinned_apps";
     public static final String TILE_DEVICE = "device";
+    public static final String TILE_WELLBEING = "wellbeing";
     public static final String TILE_NOTIFICATIONS = "notifications";
     public static final String TILE_QUICK_LAUNCH = "quick_launch";
     public static final String TILE_TERMINAL = "terminal";
@@ -64,6 +65,8 @@ public class TaktoPrefs {
     private static final String KEY_MUTED_PKGS = "muted_packages";
     private static final String KEY_USAGE_GOAL_PREFIX = "usage_goal_";
     private static final String KEY_SEARCH_ENGINE = "search_engine_url";
+    private static final String KEY_ICON_PACK = "icon_pack_pkg";
+    private static final String KEY_CUSTOM_DRAWERS = "custom_drawers_json";
 
     public static final String[] ACCENT_NAMES = new String[]{
             "Ratio Yellow", "Cyber Cyan", "Emerald", "Crimson", "Pure White"
@@ -739,6 +742,68 @@ public class TaktoPrefs {
     public static void setSearchEngine(Context context, String urlPrefix) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putString(KEY_SEARCH_ENGINE, urlPrefix).apply();
+    }
+
+    public static String getIconPack(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_ICON_PACK, "");
+    }
+
+    public static void setIconPack(Context context, String pkg) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_ICON_PACK, pkg != null ? pkg : "").apply();
+    }
+
+    public static class CustomDrawerConfig {
+        public final String id;
+        public String name;
+        public String colorHex;
+
+        public CustomDrawerConfig(String id, String name, String colorHex) {
+            this.id = id;
+            this.name = name;
+            this.colorHex = colorHex;
+        }
+    }
+
+    public static List<CustomDrawerConfig> getCustomDrawers(Context context) {
+        String raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_CUSTOM_DRAWERS, null);
+        List<CustomDrawerConfig> list = new ArrayList<>();
+        if (raw != null && !raw.isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(raw);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    list.add(new CustomDrawerConfig(
+                            o.optString("id"),
+                            o.optString("name"),
+                            o.optString("color", "#FFFFFF")));
+                }
+                if (!list.isEmpty()) return list;
+            } catch (Exception ignored) {
+            }
+        }
+        list.add(new CustomDrawerConfig("Favorites", "Favorites", "#FFFFFF"));
+        list.add(new CustomDrawerConfig("Most used", "Most used", "#FFFFFF"));
+        list.add(new CustomDrawerConfig("Essentials", "Essentials", "#FFFFFF"));
+        return list;
+    }
+
+    public static void saveCustomDrawers(Context context, List<CustomDrawerConfig> list) {
+        JSONArray arr = new JSONArray();
+        try {
+            for (CustomDrawerConfig cfg : list) {
+                JSONObject o = new JSONObject();
+                o.put("id", cfg.id);
+                o.put("name", cfg.name);
+                o.put("color", cfg.colorHex);
+                arr.put(o);
+            }
+        } catch (Exception ignored) {
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_CUSTOM_DRAWERS, arr.toString()).apply();
     }
 
     private static boolean isInStringSet(Context context, String key, String value) {

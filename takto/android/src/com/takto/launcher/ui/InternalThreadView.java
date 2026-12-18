@@ -96,12 +96,8 @@ public class InternalThreadView extends ScrollView {
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
         headerRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 12));
 
-        TextView header = new TextView(ctx);
-        header.setText("Thread");
-        header.setTextSize(22);
-        header.setTypeface(TaktoFont.bold(ctx));
-        header.setTextColor(UiUtils.COLOR_WHITE);
-        headerRow.addView(header, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        View spacer = new View(ctx);
+        headerRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1.0f));
 
         TextView prevBtn = createNavButton("<");
         prevBtn.setOnClickListener(new OnClickListener() {
@@ -136,20 +132,6 @@ public class InternalThreadView extends ScrollView {
         headerRow.addView(prevBtn);
         headerRow.addView(dateLabel);
         headerRow.addView(nextDayBtn);
-
-        TextView closeHomeBtn = createNavButton("HOME");
-        closeHomeBtn.setTextColor(Theme.ACCENT);
-        LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        chLp.setMargins(UiUtils.dpToPx(ctx, 8), 0, 0, 0);
-        closeHomeBtn.setLayoutParams(chLp);
-        closeHomeBtn.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (actionListener != null) actionListener.onCloseStream();
-            }
-        });
-        headerRow.addView(closeHomeBtn);
         root.addView(headerRow);
         updateDateLabel();
 

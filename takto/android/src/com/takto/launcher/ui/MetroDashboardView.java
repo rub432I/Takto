@@ -100,6 +100,8 @@ public class MetroDashboardView extends ScrollView {
     private TaktoDbHelper lastDbHelper;
     private View deviceStatusTile;
     private TextView deviceStatusView;
+    private TextView wellbeingTitleView;
+    private LinearLayout wellbeingContainer;
     private TextView torchToggleBtn;
     private boolean torchEnabled = false;
     private String torchCameraId = null;
@@ -244,6 +246,84 @@ public class MetroDashboardView extends ScrollView {
         timeFormat = new SimpleDateFormat(is24 ? "HH:mm" : "h:mm a", Locale.US);
     }
 
+    public void refreshWellbeing() {
+        if (wellbeingContainer == null) return;
+        final Context ctx = getContext();
+        AppExecutors.getInstance().appScanner().execute(new Runnable() {
+            @Override
+            public void run() {
+                final java.util.Map<String, Long> minsMap = AppDrawerView.queryTodayUsageMinutes(ctx);
+                long total = 0L;
+                final java.util.List<java.util.Map.Entry<String, Long>> sorted = new java.util.ArrayList<>();
+                if (minsMap != null) {
+                    for (java.util.Map.Entry<String, Long> e : minsMap.entrySet()) {
+                        if (e.getValue() > 0) {
+                            total += e.getValue();
+                            sorted.add(e);
+                        }
+                    }
+                }
+                java.util.Collections.sort(sorted, new java.util.Comparator<java.util.Map.Entry<String, Long>>() {
+                    @Override
+                    public int compare(java.util.Map.Entry<String, Long> a, java.util.Map.Entry<String, Long> b) {
+                        return Long.compare(b.getValue(), a.getValue());
+                    }
+                });
+                final long finalTotal = total;
+                AppExecutors.getInstance().mainThread().execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        wellbeingContainer.removeAllViews();
+                        TextView head = new TextView(ctx);
+                        head.setText("TODAY SCREEN TIME: " + (finalTotal > 0 ? AppDrawerView.formatMinutes(finalTotal) : "0min"));
+                        head.setTextSize(Theme.TEXT_SM);
+                        head.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                        head.setTextColor(Theme.ACCENT);
+                        head.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+                        wellbeingContainer.addView(head);
+
+                        if (sorted.isEmpty()) {
+                            TextView empty = new TextView(ctx);
+                            empty.setText("No usage stats yet (enable Usage Access in Android Settings).");
+                            empty.setTextSize(Theme.TEXT_XS);
+                            empty.setTextColor(Theme.MUTED);
+                            wellbeingContainer.addView(empty);
+                            return;
+                        }
+                        int limit = Math.min(4, sorted.size());
+                        long topMins = Math.max(1L, sorted.get(0).getValue());
+                        for (int i = 0; i < limit; i++) {
+                            java.util.Map.Entry<String, Long> e = sorted.get(i);
+                            String appLabel = e.getKey();
+                            try {
+                                appLabel = ctx.getPackageManager().getApplicationLabel(
+                                        ctx.getPackageManager().getApplicationInfo(e.getKey(), 0)).toString();
+                            } catch (Exception ignored) {
+                            }
+                            int goal = TaktoPrefs.getUsageGoalMinutes(ctx, e.getKey());
+                            String goalSuffix = goal > 0 ? (" / " + goal + "m goal") : "";
+                            TextView row = new TextView(ctx);
+                            row.setText(appLabel + "  ·  " + AppDrawerView.formatMinutes(e.getValue()) + goalSuffix);
+                            row.setTextSize(Theme.TEXT_XS);
+                            row.setTypeface(TaktoFont.medium(ctx));
+                            row.setTextColor(Theme.WHITE);
+                            row.setPadding(0, UiUtils.dpToPx(ctx, 3), 0, UiUtils.dpToPx(ctx, 2));
+                            wellbeingContainer.addView(row);
+
+                            View bar = new View(ctx);
+                            bar.setBackgroundColor(Theme.ACCENT);
+                            int wPx = (int) Math.max(UiUtils.dpToPx(ctx, 16),
+                                    UiUtils.dpToPx(ctx, 240) * (e.getValue() / (float) topMins));
+                            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(wPx, UiUtils.dpToPx(ctx, 3));
+                            bLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 6));
+                            wellbeingContainer.addView(bar, bLp);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
     public void refreshNotifications() {
         if (notifContainer == null) return;
         final Context ctx = getContext();
@@ -371,6 +451,7 @@ public class MetroDashboardView extends ScrollView {
     public void applyTileVisibility() {
         Context ctx = getContext();
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_DEVICE), deviceStatusTile);
+        setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_WELLBEING), wellbeingTitleView, wellbeingContainer);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_NOTIFICATIONS), notifTitleView, notifContainer);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_QUICK_LAUNCH), quickTitleView, quickLaunchContainer);
         setSectionVisible(TaktoPrefs.isTileVisible(ctx, TaktoPrefs.TILE_TERMINAL), terminalTitleView, terminalTileView);
@@ -659,6 +740,23 @@ public class MetroDashboardView extends ScrollView {
         // 2b. Compact Device Status & Torch Strip
         deviceStatusTile = createDeviceStatusTile(ctx);
         contentLayout.addView(deviceStatusTile);
+
+        // 2b2. Digital Wellbeing Card
+        wellbeingTitleView = new TextView(ctx);
+        wellbeingTitleView.setText("Digital Wellbeing");
+        wellbeingTitleView.setTextSize(Theme.TEXT_MD);
+        wellbeingTitleView.setTypeface(TaktoFont.bold(ctx));
+        wellbeingTitleView.setTextColor(Theme.WHITE);
+        wellbeingTitleView.setPadding(0, UiUtils.dpToPx(ctx, 16), 0, UiUtils.dpToPx(ctx, 8));
+        contentLayout.addView(wellbeingTitleView);
+
+        wellbeingContainer = new LinearLayout(ctx);
+        wellbeingContainer.setOrientation(LinearLayout.VERTICAL);
+        wellbeingContainer.setBackground(Theme.card(ctx));
+        int wp = UiUtils.dpToPx(ctx, 14);
+        wellbeingContainer.setPadding(wp, wp, wp, wp);
+        contentLayout.addView(wellbeingContainer);
+        refreshWellbeing();
 
         // 2c. Compact Notifications Hub
         notifTitleView = new TextView(ctx);
@@ -1499,6 +1597,7 @@ public class MetroDashboardView extends ScrollView {
     public void refreshData(final TaktoDbHelper db) {
         this.lastDbHelper = db;
         updateTimeDisplay();
+        refreshWellbeing();
 
         AppExecutors.getInstance().diskIO().execute(new Runnable() {
             @Override

@@ -78,22 +78,23 @@ public class BottomBarView extends LinearLayout {
         // 0. Ratio 5-App Dock (pinned apps + unread dots)
         dockRow = new LinearLayout(ctx);
         dockRow.setOrientation(HORIZONTAL);
-        dockRow.setGravity(Gravity.CENTER);
+        dockRow.setGravity(Gravity.CENTER_VERTICAL);
         dockRow.setBackground(Theme.card(ctx));
-        int dp = UiUtils.dpToPx(ctx, 8);
+        int dp = UiUtils.dpToPx(ctx, 6);
         dockRow.setPadding(dp, dp, dp, dp);
         LinearLayout.LayoutParams dockLp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        dockLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+        dockLp.setMargins(0, 0, 0, UiUtils.dpToPx(ctx, 6));
         dockRow.setLayoutParams(dockLp);
         addView(dockRow);
         refreshDock();
 
-        // 1. Tappable prefix pills (j note, t task, $ exp) + contextual mode indicator
+        // 1. Tappable prefix pills (j note, t task, $ exp) + contextual mode indicator (hidden until search focus)
         prefixPillsRow = new LinearLayout(ctx);
         prefixPillsRow.setOrientation(HORIZONTAL);
         prefixPillsRow.setGravity(Gravity.CENTER_VERTICAL);
-        prefixPillsRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 8));
+        prefixPillsRow.setPadding(0, 0, 0, UiUtils.dpToPx(ctx, 6));
+        prefixPillsRow.setVisibility(GONE);
 
         pillJournal = createPrefixPill("j note", "j ");
         pillTask = createPrefixPill("t task", "t ");
@@ -215,6 +216,9 @@ public class BottomBarView extends LinearLayout {
         searchInput.setOnFocusChangeListener(new OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
+                if (prefixPillsRow != null) {
+                    prefixPillsRow.setVisibility(hasFocus || hasInput() ? VISIBLE : GONE);
+                }
                 if (dockRow != null && !TaktoPrefs.getPinnedApps(getContext()).isEmpty()) {
                     dockRow.setVisibility(hasFocus ? GONE : VISIBLE);
                 }
@@ -390,10 +394,10 @@ public class BottomBarView extends LinearLayout {
             slot.setLayoutParams(slotLp);
 
             ImageView iv = new ImageView(ctx);
-            int sz = UiUtils.dpToPx(ctx, 26);
+            int sz = UiUtils.dpToPx(ctx, 44);
             iv.setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
             try {
-                Drawable icon = ctx.getPackageManager().getApplicationIcon(pa.packageName);
+                Drawable icon = com.takto.launcher.util.IconPackManager.loadAppIcon(ctx, pa.packageName);
                 iv.setImageDrawable(icon);
             } catch (Exception ignored) {
             }
@@ -404,30 +408,29 @@ public class BottomBarView extends LinearLayout {
             Integer unread = counts != null ? counts.get(pa.packageName) : null;
             boolean hasUnread = unread != null && unread > 0;
 
-            if (mins > 0 || hasUnread) {
-                LinearLayout metaRow = new LinearLayout(ctx);
-                metaRow.setOrientation(HORIZONTAL);
-                metaRow.setGravity(Gravity.CENTER);
-                metaRow.setPadding(0, UiUtils.dpToPx(ctx, 3), 0, 0);
-
-                if (hasUnread) {
-                    View dot = new View(ctx);
-                    dot.setBackground(Theme.circle(Theme.ACCENT));
-                    LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(
-                            UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 5));
-                    if (mins > 0) dotLp.setMargins(0, 0, UiUtils.dpToPx(ctx, 3), 0);
-                    metaRow.addView(dot, dotLp);
-                }
-                if (mins > 0) {
-                    TextView minsTv = new TextView(ctx);
-                    minsTv.setText(AppDrawerView.formatMinutes(mins));
-                    minsTv.setTextSize(10);
-                    minsTv.setTypeface(TaktoFont.regular(ctx));
-                    minsTv.setTextColor(Theme.MUTED);
-                    metaRow.addView(minsTv);
-                }
-                slot.addView(metaRow);
+            // Reserve fixed baseline height across all dock slots so icons never misalign vertically
+            LinearLayout metaRow = new LinearLayout(ctx);
+            metaRow.setOrientation(HORIZONTAL);
+            metaRow.setGravity(Gravity.CENTER);
+            metaRow.setLayoutParams(new LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, UiUtils.dpToPx(ctx, 16)));
+            if (hasUnread) {
+                View dot = new View(ctx);
+                dot.setBackground(Theme.circle(Theme.ACCENT));
+                LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(
+                        UiUtils.dpToPx(ctx, 5), UiUtils.dpToPx(ctx, 5));
+                if (mins > 0) dotLp.setMargins(0, 0, UiUtils.dpToPx(ctx, 3), 0);
+                metaRow.addView(dot, dotLp);
             }
+            if (mins > 0) {
+                TextView minsTv = new TextView(ctx);
+                minsTv.setText(AppDrawerView.formatMinutes(mins));
+                minsTv.setTextSize(10);
+                minsTv.setTypeface(TaktoFont.regular(ctx));
+                minsTv.setTextColor(Theme.MUTED);
+                metaRow.addView(minsTv);
+            }
+            slot.addView(metaRow);
 
             slot.setOnClickListener(new OnClickListener() {
                 @Override
@@ -445,7 +448,7 @@ public class BottomBarView extends LinearLayout {
         if (searchInput == null) return;
         boolean isConvos = (pageIndex == 2);
         if (prefixPillsRow != null) {
-            prefixPillsRow.setVisibility(isConvos ? GONE : VISIBLE);
+            prefixPillsRow.setVisibility(!isConvos && (searchInput.hasFocus() || hasInput()) ? VISIBLE : GONE);
         }
         searchInput.setHint(isConvos ? "Tap to search conversations..." : "Tap to search or capture...");
     }
