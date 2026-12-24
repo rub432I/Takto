@@ -36,18 +36,3 @@ Takto combines a distraction-free, OLED-friendly Android home launcher with a du
 
 ---
 
-## Screenshots
-
-*Add fresh screenshots of `v0.0.0` in `docs/screenshots/` and link them here.*
-
----
-
-## Build & Test (In-Termux)
-
-```bash
-# Run deterministic unit tests (127/127)
-bash tools/test_takto.sh
-
-# Build & sign APK (outputs takto/build/Takto-debug.apk)
-bash tools/build_takto_apk.sh
-```
